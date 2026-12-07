@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
 test('English public pages reuse published identities and render without a reader session', async t => {
-  t.mock.property(process, 'env', { ...process.env, GLOBAL_IMAGE_ORIGIN: 'https://images.global.example.test' })
+  t.mock.property(process, 'env', { ...process.env, GLOBAL_IMAGE_ORIGIN: 'https://images.global.example.test', GLOBAL_CONTENT_API_URL: 'https://content.global.example.test' })
   const vite = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
     configFile: false,
@@ -21,7 +21,7 @@ test('English public pages reuse published identities and render without a reade
   const chapter = { title: 'Asteroid Blues', href: workPath + '/chapter/asteroid-blues' }
   const scene = { title: 'The opening scene', href: workPath + '/scene/opening', text: '原シーン' }
   const catalog = new Map([
-    ['discovery', { items: [work, { title: 'Bad URL', href: 'https://example.test/elsewhere' }] }],
+    ['discovery', { items: [{ ...work, characters: [person], chapters: [chapter] }, { title: 'Bad URL', href: 'https://example.test/elsewhere' }] }],
     ['sitemap-entries', { items: [...[work, work, person, chapter, scene], { href: '/story/other' }] }],
     ['worlds/cowboy-bebop', { work, characters: [person], chapters: [chapter], scenes: [scene] }],
     ['worlds/cowboy-bebop/characters/spike', { work, character: person, intro: '人物紹介', appearances: [chapter] }],
@@ -30,6 +30,7 @@ test('English public pages reuse published identities and render without a reade
   ])
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(options.headers, undefined)
+    assert.equal(url.origin, 'https://content.global.example.test')
     const item = catalog.get(url.pathname.replace('/api/v1/knowledge/', ''))
     return item ? Response.json(item) : new Response(null, { status: 404 })
   })
@@ -44,6 +45,9 @@ test('English public pages reuse published identities and render without a reade
   const homeHTML = await home.text()
   assert.match(homeHTML, /<html lang="en">/)
   assert.match(homeHTML, /Discover anime worlds/)
+  assert.match(homeHTML, /class="folio-feature"/)
+  assert.match(homeHTML, /Meet the characters/)
+  assert.match(homeHTML, /Read an episode/)
   assert.ok(homeHTML.includes(enPath))
   assert.ok(homeHTML.includes('https://images.global.example.test' + imagePath))
   assert.doesNotMatch(homeHTML, /Bad URL|untrusted\.test/)

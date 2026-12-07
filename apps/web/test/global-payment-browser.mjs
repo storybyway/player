@@ -37,7 +37,7 @@ const fixture = createServer(async (req, res) => {
     return reply(offer)
   }
   if (req.url === collection + '/' + orderID) return reply({
-    ...offer, attempts: submitted ? [{ tx_hash: transaction, status: ++receiptChecks === 1 ? 'pending' : 'verified' }] : [],
+    ...offer, attempts: submitted ? [{ tx_hash: transaction, status: ++receiptChecks === 1 ? 'confirming' : 'verified', evidence: { receipt_block: 100, latest_block: 140, finalized_block: 90 } }] : [],
   })
   if (req.url === collection + '/' + orderID + '/transactions' && req.method === 'POST') {
     let body = ''
@@ -155,7 +155,9 @@ try {
   ])
   await page.getByRole('button', { name: 'Confirm testnet transfer' }).tap()
   await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
-  await page.getByText('Waiting for the transaction receipt.').waitFor()
+  await page.getByText(/41 confirmations/).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'View transaction on BaseScan' }).getAttribute('href'),
+    'https://sepolia.basescan.org/tx/' + transaction)
   await page.getByText(/Testnet transfer verified/).waitFor()
   await page.getByRole('link', { name: 'View membership' }).waitFor()
   const transfer = await page.evaluate(() => window.requestedTestTransfer)

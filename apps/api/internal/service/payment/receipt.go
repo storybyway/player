@@ -44,10 +44,13 @@ type Quote struct {
 }
 
 type Observation struct {
-	Status    Status `json:"status"`
-	BlockHash string `json:"block_hash,omitempty"`
-	LogIndex  string `json:"log_index,omitempty"`
-	Observed  string `json:"observed_token_units,omitempty"`
+	Status         Status  `json:"status"`
+	BlockHash      string  `json:"block_hash,omitempty"`
+	LogIndex       string  `json:"log_index,omitempty"`
+	Observed       string  `json:"observed_token_units,omitempty"`
+	ReceiptBlock   *uint64 `json:"receipt_block,omitempty"`
+	LatestBlock    *uint64 `json:"latest_block,omitempty"`
+	FinalizedBlock *uint64 `json:"finalized_block,omitempty"`
 }
 
 var addressPattern = regexp.MustCompile(`^0x[0-9a-f]{40}$`)
@@ -247,6 +250,8 @@ func Observe(ctx context.Context, endpoint, hash string, quote Quote) (Observati
 	if err != nil {
 		return Observation{}, err
 	}
+	result.ReceiptBlock = &height
+	result.LatestBlock = &latest
 	if latest >= height && latest-height >= quote.Confirmations-1 {
 		var finalized *block
 		if err := rpc.call(ctx, "eth_getBlockByNumber", []any{"finalized", false}, &finalized); err != nil {
@@ -257,6 +262,7 @@ func Observe(ctx context.Context, endpoint, hash string, quote Quote) (Observati
 			if err != nil {
 				return Observation{}, err
 			}
+			result.FinalizedBlock = &finalizedHeight
 			if finalizedHeight >= height {
 				var recheck *block
 				if err := rpc.call(ctx, "eth_getBlockByNumber", []any{tx.BlockNumber, false}, &recheck); err != nil {

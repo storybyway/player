@@ -1,3 +1,5 @@
+import discoverCss from '../worlds/discover.css?raw'
+import { arrangeDiscoverHome } from '../worlds/discover'
 import designTokens from '../post/tokens.css?raw'
 import componentsCss from '../../components/ui.css?raw'
 import accountCss from './account.css?raw'
@@ -17,13 +19,44 @@ import { imageUrl } from '../../lib/images'
 import { globalImageOrigin, globalSiteOrigin } from './site.server'
 import { promotionContent, promotionEnabled, promotionLink, promotionPath } from './promotion.server'
 
-function image(reference?: string | null, featured = false) {
+function image(reference?: string | null, featured = false, className = featured ? 'featured-art' : 'card-art') {
   const origin = globalImageOrigin()
   const published = origin && imageUrl(reference)
   if (!published) return ''
   const url = new URL(published)
   const src = escape(origin + url.pathname + url.search)
-  return `<img class="${featured ? 'featured-art' : 'card-art'}" src="${src}" alt="" ${featured ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer">`
+  return `<img class="${className}" src="${src}" alt="" ${featured ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer">`
+}
+
+function contentOrigin() {
+  return process.env.GLOBAL_CONTENT_API_URL
+}
+
+function discoverLayout(items: Awaited<ReturnType<typeof discoveryCatalog>>['items']) {
+  const page = arrangeDiscoverHome(items.filter(item => localizedPath(item.href)).map(item => ({
+    ...item, edition_label: item.edition_label ?? '', intro: item.intro ?? '',
+    chapters: item.chapters ?? [], characters: item.characters ?? [],
+  })))
+  const [lead, ...other] = page.featured
+  if (!lead) return `<section class="folio-feature"><article class="folio-lead"><div class="folio-copy">
+    <h2>${t('discover')}</h2><p>${t('empty')}</p></div></article></section>`
+  const card = (item: { href: string; title: string; image?: string | null }, kind: string) => {
+    const href = localizedPath(item.href)
+    return href ? `<a class="${kind}" href="${href}">${image(item.image, false, kind === 'folio-companion' ? 'folio-art' : 'card-art')}<div><strong>${escape(item.title)}</strong></div></a>` : ''
+  }
+  const shelf = (title: string, entries: Parameters<typeof card>[0][], layout: string, kind: string) => {
+    const content = entries.map(item => card(item, kind)).join('')
+    return content ? `<section class="folio-section"><h2>${title}</h2><div class="${layout}">${content}</div></section>` : ''
+  }
+  return `<section class="folio-feature" aria-label="Featured works"><article class="folio-lead">
+    ${image(lead.image, true, 'folio-art')}<div class="folio-copy"><small>Featured work</small>
+    <h2><a href="${localizedPath(lead.href)}">${escape(lead.title)}</a></h2>
+    ${source(paragraph(lead.intro))}<a class="ui-btn" data-variant="primary" data-size="md" href="${localizedPath(lead.href)}">Explore work</a>
+    </div></article>${other.length ? `<div class="folio-companions">${other.map(item => card(item, 'folio-companion')).join('')}</div>` : ''}</section>
+    ${shelf('Explore works', page.covers, 'folio-strip', 'folio-tile')}
+    ${shelf('Meet the characters', page.portraits, 'folio-strip', 'folio-person')}
+    ${shelf('Read an episode', page.stories, 'folio-chapters', 'folio-chapter')}
+    ${shelf('Explore scenes', page.scenes, 'folio-scenes', '')}`
 }
 
 function links(title: string | undefined, entries: { href: string; title: string; image?: string | null }[]) {
@@ -76,7 +109,7 @@ export function globalPage(path: string, heading: string, body: string, status =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${t('summary')}">${seo}
 <style>
-${path === globalHome + 'account' ? designTokens + componentsCss : ''}
+${(path === globalHome || path === globalHome + 'account') ? designTokens + componentsCss : ''}
 :root{color-scheme:dark;font:100%/1.65 system-ui;background:#0e1020;color:#f4f2ff}
 body{margin:0;background:radial-gradient(ellipse at top,#252343,transparent 36rem);min-height:100vh}
 header,main{max-width:58rem;margin:auto;padding:1rem clamp(1rem,5vw,3rem)}
@@ -91,7 +124,13 @@ ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,
 li a{display:block;padding:.8rem 1rem;border:1px solid #3b365b;border-radius:.65rem;background:#1b1a31;overflow-wrap:anywhere}
 .featured-art,.card-art{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.5rem;background:#252343}.featured-art{max-height:24rem}.card-art{margin-bottom:.65rem}
 .source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line;overflow-wrap:anywhere} li{overflow-wrap:anywhere}
-${path === globalHome + 'account' ? accountCss : ''}
+ ${path === globalHome + 'account' ? accountCss : ''}
+${path === globalHome ? discoverCss + `body{background:var(--page);font-family:var(--font);color:var(--text)}
+header, main{max-width:var(--max-width)} .folio-art{object-fit:cover}
+.folio-copy h2{font-size:clamp(2rem,5vw,3.5rem);margin:var(--s3) 0}
+.folio-copy a,.folio-companions a,.folio-section a{text-decoration:none}
+.folio-section a{min-width:0}.folio-section img.card-art{object-fit:cover}
+.folio-copy .ui-btn{margin-top:var(--s3)}` : ''}
 </style></head>
 <body><header><a href="${globalHome}">${t('brand')}</a>${process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true' && process.env.FOLIO_GLOBAL_READER === 'true' ? `<a href="${globalHome}account">${t('account')}</a>` : ''}</header>
 <main>${parent ? `<nav aria-label="Breadcrumb"><a href="${parent.path}">${escape(parent.title)}</a></nav>` : ''}
@@ -107,7 +146,7 @@ ${path === globalHome + 'account' ? accountCss : ''}
 }
 
 async function sitemap() {
-  const { items } = await sitemapEntries()
+  const { items } = await sitemapEntries(contentOrigin())
   const paths = new Set([globalHome])
   for (const item of items) {
     const path = localizedPath(item.href)
@@ -133,16 +172,15 @@ export async function globalPublic(request: Request) {
       return globalPage(path, t('app'), await promotionContent(url, globalSiteOrigin()), 200, undefined, false)
     }
     if (path === globalHome) {
-      const { items } = await discoveryCatalog()
-      const directory = links(undefined, items.map(item => ({ ...item, image: item.hero_asset_key })))
-      return globalPage(path, t('discover'), `<p>${t('summary')}</p>${directory || `<p>${t('empty')}</p>`}${promotionLink('home')}`)
+      const { items } = await discoveryCatalog(contentOrigin())
+      return globalPage(path, t('discover'), discoverLayout(items) + promotionLink('home'))
     }
     const entity = localizedWorld(path)
     if (!entity) return globalPage(path, t('missing'), '', 404)
     const { work, kind, slug } = entity
     const parentPath = globalHome + 'anime/' + work
     if (!kind) {
-      const overview = await getWorld(work)
+      const overview = await getWorld(work, contentOrigin())
       return globalPage(path, overview.work.title,
         image(overview.work.hero_asset_key, true) +
         source(paragraph(overview.reader_intro?.premise || overview.work.intro) + paragraph(overview.reader_intro?.setting || overview.world_setting)) +
@@ -150,13 +188,13 @@ export async function globalPublic(request: Request) {
         links(t('chapters'), overview.chapters ?? []) + links(t('scenes'), overview.scenes) + promotionLink('work'))
     }
     if (kind === 'character') {
-      const detail = await worldCharacter(work, slug)
+      const detail = await worldCharacter(work, slug, contentOrigin())
       return globalPage(path, detail.character.name,
         image(detail.character.portrait, true) + source(paragraph(detail.intro ?? detail.character.role)) + links(t('appearances'), detail.appearances),
         200, { path: parentPath, title: detail.work.title })
     }
     if (kind === 'chapter') {
-      const detail = await worldChapter(work, slug)
+      const detail = await worldChapter(work, slug, contentOrigin())
       const passages = detail.reader_passages?.length ? detail.reader_passages : detail.blocks
       const blocks = passages.map(block => {
         const ids = block.anchors
@@ -167,7 +205,7 @@ export async function globalPublic(request: Request) {
       return globalPage(path, detail.chapter.title, source(blocks || paragraph(detail.chapter.intro)) + links(t('scenes'), detail.scenes),
         200, { path: parentPath, title: detail.work.title })
     }
-    const detail = await worldScene(work, slug)
+    const detail = await worldScene(work, slug, contentOrigin())
     const chapterPath = localizedPath(detail.chapter.href)
     const anchor = detail.return_to?.href.split('#')[1]
     const returnPath = chapterPath && anchor && /^passage-[a-z0-9-]+$/.test(anchor)

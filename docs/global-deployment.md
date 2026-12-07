@@ -31,3 +31,5 @@ The pilot accepts a transaction hash submitted by the signed-in reader. The acco
 - `go -C apps/api test ./internal/router ./internal/service/payment` checks the Global profile, identity, RPC evidence and persisted order behavior. Set `KNOWLEDGE_TEST_DATABASE_URL` to a disposable PostgreSQL instance to enable migration-backed integration tests.
 
 In the account page, **Upgrade to Plus** opens the pilot checkout. The shown offer comes from the authenticated test payment API. After choosing a payer wallet, the reader sees the actual order quote and confirms the transfer in the wallet. The checkout checks pending receipt status automatically and offers manual status refresh and hash recovery.
+
+Set `GLOBAL_CONTENT_API_URL` when the public catalog is served by a separate content service. Account, identity, payment and membership use the existing reader API configuration. For offline acceptance the repository's published-response snapshots can populate a separate content database. Import only the public content schema and locally available licensed art into the preview.

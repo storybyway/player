@@ -57,6 +57,7 @@ services:
     restart: unless-stopped
     environment:
       KNOWLEDGE_API_URL: http://api:4311
+      GLOBAL_CONTENT_API_URL: ${GLOBAL_CONTENT_API_URL:-}
       GLOBAL_IMAGE_ORIGIN: ${GLOBAL_IMAGE_ORIGIN:-}
       SITE_URL: ${SITE_URL:-}
       FOLIO_GLOBAL_PUBLIC_ONLY: ${FOLIO_GLOBAL_PUBLIC_ONLY:-false}

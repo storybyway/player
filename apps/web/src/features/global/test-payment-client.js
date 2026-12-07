@@ -55,16 +55,44 @@ function testUSDC(units) {
 
 function scheduleStatusCheck(orderID) {
   refreshTimer = setTimeout(async () => {
+    if (order?.id !== orderID) return
+    if (document.visibilityState === 'hidden') {
+      scheduleStatusCheck(orderID)
+      return
+    }
+    refreshes++
     try {
       const updated = await request('/' + orderID)
-      if (order?.id === orderID && refreshes < 30) {
-        refreshes++
-        display(updated)
-      }
+      if (order?.id === orderID) display(updated)
     } catch {
-      if (order?.id === orderID) status.textContent = 'Could not refresh. Use Check payment status to try again.'
+      if (order?.id !== orderID) return
+      status.textContent = 'Status refresh interrupted. Folio will retry automatically.'
+      scheduleStatusCheck(orderID)
     }
-  }, 10_000)
+  }, refreshes < 30 && document.visibilityState !== 'hidden' ? 10_000 : 30_000)
+}
+
+function displayProgress(attempt) {
+  panel.querySelector('#test-payment-progress').hidden = !attempt
+  if (!attempt) return
+  const blocks = panel.querySelector('#test-payment-blocks')
+  const evidence = attempt.evidence ?? {}
+  const link = panel.querySelector('#test-payment-explorer')
+  link.hidden = !/^0x[0-9a-f]{64}$/i.test(attempt.tx_hash)
+  if (!link.hidden) link.href = 'https://sepolia.basescan.org/tx/' + attempt.tx_hash
+  const included = ['confirming', 'verified'].includes(attempt.status)
+  const stage = attempt.status === 'verified' ? 3 : included ? 2 : attempt.status === 'pending' ? 1 : -1
+  for (const [index, item] of [...panel.querySelectorAll('[data-payment-stage]')].entries()) {
+    item.dataset.state = index < stage ? 'complete' : index === stage ? 'current' : 'waiting'
+  }
+  blocks.textContent = ''
+  if (Number.isSafeInteger(evidence.receipt_block) && Number.isSafeInteger(evidence.latest_block)) {
+    const count = Math.max(0, evidence.latest_block - evidence.receipt_block + 1)
+    const number = (value) => new Intl.NumberFormat('en').format(value)
+    blocks.textContent = 'Receipt block ' + number(evidence.receipt_block) + ' · ' + number(count) +
+      (count === 1 ? ' confirmation' : ' confirmations') +
+      (Number.isSafeInteger(evidence.finalized_block) ? ' · Finalized through block ' + number(evidence.finalized_block) : '')
+  }
 }
 
 function display(data) {
@@ -81,14 +109,16 @@ function display(data) {
   panel.querySelector('#test-payment-recovery').hidden = false
   submitButton.hidden = getButton.hidden = hashInput.hidden = false
   panel.querySelector('label[for="test-payment-hash"]').hidden = false
-  const verified = attempts.some(attempt => attempt.status === 'verified')
+  const settled = attempts.find(attempt => attempt.status === 'verified')
+  displayProgress(settled ?? attempts.find(attempt => activeAttempts.has(attempt.status)) ?? attempts.at(-1))
+  const verified = Boolean(settled)
   membershipLink.hidden = !verified
   if (verified) {
     status.textContent = 'Testnet transfer verified.'
   } else if (attempts.length) {
     const labels = {
       pending: 'Waiting for the transaction receipt.',
-      confirming: 'The transfer is waiting for finality.',
+      confirming: 'The transfer is on-chain. Plus activates after Base Sepolia finalizes its block.',
       failed: 'The transaction failed on-chain.',
       mismatch: 'The transfer does not match the quote.',
       underpaid: 'The transfer amount is below the quote.',
@@ -98,7 +128,7 @@ function display(data) {
       review: 'This transfer needs reconciliation.',
     }
     status.textContent = attempts.map(attempt => labels[attempt.status] || 'Receipt check pending.').join(' ')
-    if (refreshes < 30 && attempts.some(attempt => activeAttempts.has(attempt.status))) scheduleStatusCheck(data.id)
+    if (attempts.some(attempt => activeAttempts.has(attempt.status))) scheduleStatusCheck(data.id)
   }
 }
 
@@ -190,6 +220,7 @@ async function submit() {
   const hash = hashInput.value.trim()
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Enter a valid transaction hash.')
   remember({ hash })
+  status.textContent = 'Checking the submitted transaction…'
   await request('/' + order.id + '/transactions', { tx_hash: hash })
   refreshes = 0
   display(await request('/' + order.id))

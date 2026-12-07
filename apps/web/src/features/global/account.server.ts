@@ -50,6 +50,15 @@ function testPaymentPanel(id: string) {
 <input id="test-payment-hash" hidden maxlength="66">
 <button class="ui-btn" type="button" id="test-payment-submit" hidden>Submit transaction hash</button>
 </details>
+<div id="test-payment-progress" class="payment-quote" hidden>
+<h3>Payment progress</h3>
+<ol class="payment-steps">
+<li data-payment-stage="sent">Transaction submitted</li>
+<li data-payment-stage="included">Transfer confirmed in a block</li>
+<li data-payment-stage="finalized">Network finality</li>
+</ol>
+<p id="test-payment-blocks"></p>
+<a id="test-payment-explorer" target="_blank" rel="noopener noreferrer" hidden>View transaction on BaseScan</a></div>
 <p id="test-payment-status" role="status"></p>
 <a href="${accountPath}" class="ui-btn" data-variant="secondary" data-size="md" id="test-payment-membership" hidden>View membership</a>
 <div id="test-payment-history" hidden><h3>Recent test orders</h3><ul></ul></div>

@@ -131,3 +131,8 @@ body:has(.account-layout) h1 {
 
 #test-payment { scroll-margin-top: var(--s6); }
 #test-payment:focus-visible { outline: 2px solid var(--sky); }
+
+.payment-steps { list-style: none; display: flex; flex-wrap: wrap; gap: var(--s3); padding: 0; margin: 0; }
+.payment-steps li { color: var(--muted); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); }
+.payment-steps li[data-state="complete"] { color: var(--green); background: var(--green-tint); }
+.payment-steps li[data-state="current"] { color: var(--sky); background: var(--sky-tint); }
