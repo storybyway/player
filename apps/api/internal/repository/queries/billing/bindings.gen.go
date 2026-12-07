@@ -67,3 +67,39 @@ var (
 	StoreSubscriptionOwner = storekitQueries["StoreSubscriptionOwner"]
 	RecordStoreRenewal     = storekitQueries["RecordStoreRenewal"]
 )
+
+//go:embed test_membership.queries
+var test_membershipSource string
+
+var test_membershipQueries = resources.Statements(test_membershipSource)
+
+var (
+	TestEntitlementReader = test_membershipQueries["TestEntitlementReader"]
+	TestEntitlementGrant  = test_membershipQueries["TestEntitlementGrant"]
+	TestMembershipSummary = test_membershipQueries["TestMembershipSummary"]
+)
+
+//go:embed test_payment.queries
+var test_paymentSource string
+
+var test_paymentQueries = resources.Statements(test_paymentSource)
+
+var (
+	TestPaymentLockCreate      = test_paymentQueries["TestPaymentLockCreate"]
+	TestPaymentByRequest       = test_paymentQueries["TestPaymentByRequest"]
+	TestPaymentWalletOwned     = test_paymentQueries["TestPaymentWalletOwned"]
+	TestPaymentCreate          = test_paymentQueries["TestPaymentCreate"]
+	TestPaymentByID            = test_paymentQueries["TestPaymentByID"]
+	TestPaymentAttempts        = test_paymentQueries["TestPaymentAttempts"]
+	TestPaymentOrderChain      = test_paymentQueries["TestPaymentOrderChain"]
+	TestPaymentLockSubmission  = test_paymentQueries["TestPaymentLockSubmission"]
+	TestPaymentSubmit          = test_paymentQueries["TestPaymentSubmit"]
+	TestPaymentSubmittedEvent  = test_paymentQueries["TestPaymentSubmittedEvent"]
+	TestPaymentAttemptOwner    = test_paymentQueries["TestPaymentAttemptOwner"]
+	TestPaymentLease           = test_paymentQueries["TestPaymentLease"]
+	TestPaymentLockEvidence    = test_paymentQueries["TestPaymentLockEvidence"]
+	TestPaymentAlreadyVerified = test_paymentQueries["TestPaymentAlreadyVerified"]
+	TestPaymentSaveObservation = test_paymentQueries["TestPaymentSaveObservation"]
+	TestPaymentObservedEvent   = test_paymentQueries["TestPaymentObservedEvent"]
+	TestPaymentHistory         = test_paymentQueries["TestPaymentHistory"]
+)

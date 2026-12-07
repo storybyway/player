@@ -8,7 +8,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [
     tanstackRouter({
-      routeFileIgnorePattern: '^(art\\.|ios-|reader-auth|api\\.|robots|sitemap|healthz)',
+      routeFileIgnorePattern: '^(en\\.|art\\.|ios-|reader-auth|api\\.|robots|sitemap|healthz)',
       generatedRouteTree: './src/routeTree.public.gen.js',
       disableTypes: true,
       autoCodeSplitting: true,

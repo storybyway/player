@@ -20,6 +20,8 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StoriesRouteImport } from './routes/stories'
 import { Route as WorksRouteImport } from './routes/works'
 import { Route as CharacterMioRouteImport } from './routes/character.mio'
+import { Route as EnIndexRouteImport } from './routes/en.index'
+import { Route as EnSplatRouteImport } from './routes/en.$'
 import { Route as IosAccountSplatRouteImport } from './routes/ios-account.$'
 import { Route as IosDataSplatRouteImport } from './routes/ios-data.$'
 import { Route as KnowledgeIndexRouteImport } from './routes/knowledge.index'
@@ -86,6 +88,16 @@ const CharacterMioRoute = CharacterMioRouteImport.update({
   path: '/character/mio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EnIndexRoute = EnIndexRouteImport.update({
+  id: '/en/',
+  path: '/en/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnSplatRoute = EnSplatRouteImport.update({
+  id: '/en/$',
+  path: '/en/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IosAccountSplatRoute = IosAccountSplatRouteImport.update({
   id: '/ios-account/$',
   path: '/ios-account/$',
@@ -149,12 +161,14 @@ export interface FileRoutesByFullPath {
   '/stories': typeof StoriesRoute
   '/works': typeof WorksRoute
   '/character/mio': typeof CharacterMioRoute
+  '/en/$': typeof EnSplatRoute
   '/ios-account/$': typeof IosAccountSplatRoute
   '/ios-data/$': typeof IosDataSplatRoute
   '/knowledge/$id': typeof KnowledgeIdRoute
   '/play/$slug': typeof PlaySlugRoute
   '/reader-auth/$': typeof ReaderAuthSplatRoute
   '/story/$slug': typeof StorySlugRoute
+  '/en/': typeof EnIndexRoute
   '/knowledge/': typeof KnowledgeIndexRoute
   '/work/$work/': typeof WorkWorkIndexRoute
   '/api/billing/alipay/notify': typeof ApiBillingAlipayNotifyRoute
@@ -172,12 +186,14 @@ export interface FileRoutesByTo {
   '/stories': typeof StoriesRoute
   '/works': typeof WorksRoute
   '/character/mio': typeof CharacterMioRoute
+  '/en/$': typeof EnSplatRoute
   '/ios-account/$': typeof IosAccountSplatRoute
   '/ios-data/$': typeof IosDataSplatRoute
   '/knowledge/$id': typeof KnowledgeIdRoute
   '/play/$slug': typeof PlaySlugRoute
   '/reader-auth/$': typeof ReaderAuthSplatRoute
   '/story/$slug': typeof StorySlugRoute
+  '/en': typeof EnIndexRoute
   '/knowledge': typeof KnowledgeIndexRoute
   '/work/$work': typeof WorkWorkIndexRoute
   '/api/billing/alipay/notify': typeof ApiBillingAlipayNotifyRoute
@@ -196,12 +212,14 @@ export interface FileRoutesById {
   '/stories': typeof StoriesRoute
   '/works': typeof WorksRoute
   '/character/mio': typeof CharacterMioRoute
+  '/en/$': typeof EnSplatRoute
   '/ios-account/$': typeof IosAccountSplatRoute
   '/ios-data/$': typeof IosDataSplatRoute
   '/knowledge/$id': typeof KnowledgeIdRoute
   '/play/$slug': typeof PlaySlugRoute
   '/reader-auth/$': typeof ReaderAuthSplatRoute
   '/story/$slug': typeof StorySlugRoute
+  '/en/': typeof EnIndexRoute
   '/knowledge/': typeof KnowledgeIndexRoute
   '/work/$work/': typeof WorkWorkIndexRoute
   '/api/billing/alipay/notify': typeof ApiBillingAlipayNotifyRoute
@@ -221,12 +239,14 @@ export interface FileRouteTypes {
     | '/stories'
     | '/works'
     | '/character/mio'
+    | '/en/$'
     | '/ios-account/$'
     | '/ios-data/$'
     | '/knowledge/$id'
     | '/play/$slug'
     | '/reader-auth/$'
     | '/story/$slug'
+    | '/en/'
     | '/knowledge/'
     | '/work/$work/'
     | '/api/billing/alipay/notify'
@@ -244,12 +264,14 @@ export interface FileRouteTypes {
     | '/stories'
     | '/works'
     | '/character/mio'
+    | '/en/$'
     | '/ios-account/$'
     | '/ios-data/$'
     | '/knowledge/$id'
     | '/play/$slug'
     | '/reader-auth/$'
     | '/story/$slug'
+    | '/en'
     | '/knowledge'
     | '/work/$work'
     | '/api/billing/alipay/notify'
@@ -267,12 +289,14 @@ export interface FileRouteTypes {
     | '/stories'
     | '/works'
     | '/character/mio'
+    | '/en/$'
     | '/ios-account/$'
     | '/ios-data/$'
     | '/knowledge/$id'
     | '/play/$slug'
     | '/reader-auth/$'
     | '/story/$slug'
+    | '/en/'
     | '/knowledge/'
     | '/work/$work/'
     | '/api/billing/alipay/notify'
@@ -291,12 +315,14 @@ export interface RootRouteChildren {
   StoriesRoute: typeof StoriesRoute
   WorksRoute: typeof WorksRoute
   CharacterMioRoute: typeof CharacterMioRoute
+  EnSplatRoute: typeof EnSplatRoute
   IosAccountSplatRoute: typeof IosAccountSplatRoute
   IosDataSplatRoute: typeof IosDataSplatRoute
   KnowledgeIdRoute: typeof KnowledgeIdRoute
   PlaySlugRoute: typeof PlaySlugRoute
   ReaderAuthSplatRoute: typeof ReaderAuthSplatRoute
   StorySlugRoute: typeof StorySlugRoute
+  EnIndexRoute: typeof EnIndexRoute
   KnowledgeIndexRoute: typeof KnowledgeIndexRoute
   WorkWorkIndexRoute: typeof WorkWorkIndexRoute
   ApiBillingAlipayNotifyRoute: typeof ApiBillingAlipayNotifyRoute
@@ -380,6 +406,20 @@ declare module '@tanstack/react-router' {
       path: '/character/mio'
       fullPath: '/character/mio'
       preLoaderRoute: typeof CharacterMioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/': {
+      id: '/en/'
+      path: '/en'
+      fullPath: '/en/'
+      preLoaderRoute: typeof EnIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/$': {
+      id: '/en/$'
+      path: '/en/$'
+      fullPath: '/en/$'
+      preLoaderRoute: typeof EnSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ios-account/$': {
@@ -467,12 +507,14 @@ const rootRouteChildren: RootRouteChildren = {
   StoriesRoute: StoriesRoute,
   WorksRoute: WorksRoute,
   CharacterMioRoute: CharacterMioRoute,
+  EnSplatRoute: EnSplatRoute,
   IosAccountSplatRoute: IosAccountSplatRoute,
   IosDataSplatRoute: IosDataSplatRoute,
   KnowledgeIdRoute: KnowledgeIdRoute,
   PlaySlugRoute: PlaySlugRoute,
   ReaderAuthSplatRoute: ReaderAuthSplatRoute,
   StorySlugRoute: StorySlugRoute,
+  EnIndexRoute: EnIndexRoute,
   KnowledgeIndexRoute: KnowledgeIndexRoute,
   WorkWorkIndexRoute: WorkWorkIndexRoute,
   ApiBillingAlipayNotifyRoute: ApiBillingAlipayNotifyRoute,

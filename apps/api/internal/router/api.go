@@ -42,7 +42,9 @@ func Register(r *gin.Engine, db *pgxpool.Pool, runtime ...*reader.ExplorationRun
 	knowledge.AdminRoutes(admin, db)
 	billing.AdminRoutes(admin, db)
 	reader.AdminRoutes(admin, db)
-	billing.PaymentRoutes(r, db)
+	if !reader.GlobalMode() {
+		billing.PaymentRoutes(r, db)
+	}
 	reader.Routes(r, db, runtime...)
 	r.GET("/internal/health/exploration", reader.ExplorationHealth(db, runtime...))
 	knowledge.Routes(r, db)

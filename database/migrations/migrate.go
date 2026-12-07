@@ -70,6 +70,18 @@ var storeSubscriptionsSchema string
 //go:embed 085_companion_packs.sql
 var companionPacksSchema string
 
+//go:embed 086_reader_wallets.sql
+var readerWalletsSchema string
+
+//go:embed 087_global_test_payment.sql
+var globalPaymentSchema string
+
+//go:embed 088_global_test_membership.sql
+var globalTestMembershipSchema string
+
+//go:embed 089_global_wallet_management.sql
+var globalWalletManagementSchema string
+
 func executeSQL(statement string) func(*gorm.DB) error {
 	return func(tx *gorm.DB) error { return tx.Exec(statement).Error }
 }
@@ -131,6 +143,10 @@ func versions() []migration {
 		migration{"083.sql", executeSQL(readerCreditUsageSchema)},
 		migration{"084.sql", executeSQL(storeSubscriptionsSchema)},
 		migration{"085.sql", executeSQL(companionPacksSchema)},
+		migration{"086.sql", executeSQL(readerWalletsSchema)},
+		migration{"087.sql", executeSQL(globalPaymentSchema)},
+		migration{"088.sql", executeSQL(globalTestMembershipSchema)},
+		migration{"089.sql", executeSQL(globalWalletManagementSchema)},
 	)
 }
 

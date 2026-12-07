@@ -25,6 +25,19 @@ var (
 	CreateSession             = emailQueries["CreateSession"]
 	AuthenticateSession       = emailQueries["AuthenticateSession"]
 	RevokeSession             = emailQueries["RevokeSession"]
+	LockWalletIssuer          = emailQueries["LockWalletIssuer"]
+	PurgeWalletChallenges     = emailQueries["PurgeWalletChallenges"]
+	IssueWalletChallenge      = emailQueries["IssueWalletChallenge"]
+	WalletChallenge           = emailQueries["WalletChallenge"]
+	ConsumeWalletChallenge    = emailQueries["ConsumeWalletChallenge"]
+	LockWalletIdentity        = emailQueries["LockWalletIdentity"]
+	FindWalletReader          = emailQueries["FindWalletReader"]
+	CreateWalletReader        = emailQueries["CreateWalletReader"]
+	BindWalletReader          = emailQueries["BindWalletReader"]
+	WalletEvent               = emailQueries["WalletEvent"]
+	GlobalReaderIdentities    = emailQueries["GlobalReaderIdentities"]
+	UnlinkWalletReader        = emailQueries["UnlinkWalletReader"]
+	RevokeOtherReaderSessions = emailQueries["RevokeOtherReaderSessions"]
 )
 
 //go:embed exploration_runtime.queries

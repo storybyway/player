@@ -22,6 +22,7 @@ import (
 	"anime-agent/api/internal/router"
 	"anime-agent/api/internal/service/aiprovider"
 	"anime-agent/api/internal/service/modelusage"
+	"anime-agent/api/internal/service/payment"
 )
 
 // Keep the retention task in the API process that owns the reader database.
@@ -34,6 +35,21 @@ func expireReaderEvents(ctx context.Context, db *pgxpool.Pool, logger *zap.Logge
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			logger.Warn("reader event retention", zap.Error(err))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func watchTestPayments(ctx context.Context, sandbox *payment.Sandbox, logger *zap.Logger) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		if _, err := sandbox.CheckNext(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("test payment receipt check failed", zap.Error(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -56,6 +72,10 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	testPayments, err := payment.NewSandbox(db)
+	if err != nil {
+		return err
+	}
 	var executor reader.TurnExecutor
 	model, err := aiprovider.CompanionConfig()
 	if err == nil {
@@ -83,7 +103,20 @@ func run() error {
 		go expireReaderEvents(cleanup, db, logger)
 	}
 	cfg := config.LoadAPI()
-	server := &http.Server{Addr: net.JoinHostPort(cfg.Host, cfg.Port), Handler: router.New(db, logger, runtime)}
+	engine := router.New(db, logger, runtime)
+	if testPayments != nil {
+		reader.GlobalPaymentRoutes(engine, db, testPayments)
+		watcherDone := make(chan struct{})
+		go func() {
+			defer close(watcherDone)
+			watchTestPayments(cleanup, testPayments, logger)
+		}()
+		defer func() {
+			stop()
+			<-watcherDone
+		}()
+	}
+	server := &http.Server{Addr: net.JoinHostPort(cfg.Host, cfg.Port), Handler: engine}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	select {

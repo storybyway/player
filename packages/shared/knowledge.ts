@@ -37,8 +37,8 @@ export function serverKnowledgeApiUrl(): string {
   return process.env.KNOWLEDGE_API_URL ?? 'http://127.0.0.1:4321'
 }
 
-async function request<T>(path: string): Promise<T> {
-  const base = typeof window === 'undefined' ? serverKnowledgeApiUrl() : window.location.origin
+async function request<T>(path: string, serverOrigin?: string): Promise<T> {
+  const base = typeof window === 'undefined' ? (serverOrigin ?? serverKnowledgeApiUrl()) : window.location.origin
   const response = await fetch(new URL('/api/v1/knowledge/' + path, base), {
     signal: AbortSignal.timeout(12000),
   })
@@ -167,17 +167,17 @@ function worldKey(key: string) {
   return key
 }
 export type DiscoveryWork = WorldCard & { chapters: ChapterCard[]; characters: CharacterCard[]; scene: SceneCard | null }
-export const sitemapEntries = () => request<{ items: { href: string; lastmod: string | null }[] }>('sitemap-entries')
-export const discoveryCatalog = () => request<{ items: DiscoveryWork[] }>('discovery')
+export const sitemapEntries = (serverOrigin?: string) => request<{ items: { href: string; lastmod: string | null }[] }>('sitemap-entries', serverOrigin)
+export const discoveryCatalog = (serverOrigin?: string) => request<{ items: DiscoveryWork[] }>('discovery', serverOrigin)
 export const homeWorlds = () =>
   request<{ items: HomeWorld[] }>('worlds?placement=home')
-export const getWorld = (work: string) =>
-  request<WorldOverview>('worlds/' + worldKey(work))
-export const worldCharacter = (work: string, slug: string) =>
+export const getWorld = (work: string, serverOrigin?: string) =>
+  request<WorldOverview>('worlds/' + worldKey(work), serverOrigin)
+export const worldCharacter = (work: string, slug: string, serverOrigin?: string) =>
   request<CharacterDetail>(
-    `worlds/${worldKey(work)}/characters/${worldKey(slug)}`,
+    `worlds/${worldKey(work)}/characters/${worldKey(slug)}`, serverOrigin,
   )
-export const worldChapter = (work: string, slug: string) =>
-  request<ChapterDetail>(`worlds/${worldKey(work)}/chapters/${worldKey(slug)}`)
-export const worldScene = (work: string, slug: string) =>
-  request<SceneDetail>(`worlds/${worldKey(work)}/scenes/${worldKey(slug)}`)
+export const worldChapter = (work: string, slug: string, serverOrigin?: string) =>
+  request<ChapterDetail>(`worlds/${worldKey(work)}/chapters/${worldKey(slug)}`, serverOrigin)
+export const worldScene = (work: string, slug: string, serverOrigin?: string) =>
+  request<SceneDetail>(`worlds/${worldKey(work)}/scenes/${worldKey(slug)}`, serverOrigin)

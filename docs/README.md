@@ -25,3 +25,7 @@
 ## 外部参考
 
 [TypeSafe 服务参考](references/typesafe-ai.md)
+
+## Folio Global
+
+[Architecture audit](global-architecture.md) · [Migration plan](global-migration-plan.md) · [Internationalization](internationalization.md) · [Authentication](global-authentication.md) · [Wallet](web3-wallet.md) · [Payments](web3-payments.md) · [Membership](membership-entitlement.md) · [Pricing](regional-pricing.md) · [Deployment](global-deployment.md)

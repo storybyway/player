@@ -58,6 +58,10 @@ function recentEditions(works: DiscoveryWork[]) {
 }
 export const discoverHome = async () => {
   const { items } = await discoveryCatalog()
+  return arrangeDiscoverHome(items)
+}
+
+export function arrangeDiscoverHome(items: DiscoveryWork[]) {
   const ordered = recentEditions(items)
   const lead = ordered[0]
   const classic = items.find(

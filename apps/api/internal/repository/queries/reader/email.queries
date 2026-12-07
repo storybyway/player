@@ -39,3 +39,52 @@ SELECT reader_id FROM reader_sessions WHERE digest=$1 AND expires_at>now()
 
 -- name: RevokeSession
 DELETE FROM reader_sessions WHERE digest=$1
+
+-- name: LockWalletIssuer
+SELECT pg_advisory_xact_lock(82045186)
+
+-- name: PurgeWalletChallenges
+DELETE FROM reader_wallet_challenges WHERE expires_at <= now() - interval '5 minutes'
+
+-- name: IssueWalletChallenge
+INSERT INTO reader_wallet_challenges(nonce,address,origin,chain_id,issued_at,expires_at,reader_id)
+ SELECT $1,$2,$3,$4,$5,$6,NULLIF($7,'')::uuid
+ WHERE (SELECT count(*) FROM reader_wallet_challenges WHERE address=$2 AND issued_at>now()-interval '1 minute') < 5
+ AND (SELECT count(*) FROM reader_wallet_challenges WHERE issued_at>now()-interval '1 minute') < 100
+
+-- name: WalletChallenge
+SELECT address,origin,chain_id,issued_at,expires_at,coalesce(reader_id::text,'') FROM reader_wallet_challenges
+ WHERE nonce=$1 AND consumed_at IS NULL AND issued_at<=now() AND expires_at>now()
+
+-- name: ConsumeWalletChallenge
+UPDATE reader_wallet_challenges SET consumed_at=now()
+ WHERE nonce=$1 AND consumed_at IS NULL AND issued_at<=now() AND expires_at>now()
+
+-- name: LockWalletIdentity
+SELECT pg_advisory_xact_lock(hashtextextended($1, 82045186))
+
+-- name: FindWalletReader
+SELECT reader_id FROM reader_wallet_identities WHERE address=$1
+
+-- name: CreateWalletReader
+INSERT INTO reader_identities(email) VALUES(NULL) RETURNING id
+
+-- name: BindWalletReader
+INSERT INTO reader_wallet_identities(address,reader_id) VALUES($1,$2)
+
+-- name: WalletEvent
+INSERT INTO reader_wallet_events(reader_id,address,action) VALUES($1,$2,$3)
+
+-- name: GlobalReaderIdentities
+SELECT r.email IS NOT NULL,
+ ARRAY(SELECT address FROM reader_wallet_identities WHERE reader_id=r.id ORDER BY created_at,address)
+FROM reader_identities r WHERE r.id=$1
+
+-- name: UnlinkWalletReader
+DELETE FROM reader_wallet_identities w USING reader_identities r
+WHERE w.reader_id=r.id AND r.id=$1 AND w.address=$2 AND (
+ r.email IS NOT NULL OR EXISTS (SELECT FROM reader_wallet_identities x WHERE x.reader_id=r.id AND x.address<>w.address)
+)
+
+-- name: RevokeOtherReaderSessions
+DELETE FROM reader_sessions WHERE reader_id=$1 AND digest<>$2
