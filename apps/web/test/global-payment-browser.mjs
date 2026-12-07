@@ -76,10 +76,26 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await context.addCookies([{ name: '__Host-folio_global_reader', value: token, url: origin, secure: true, httpOnly: true, sameSite: 'Lax' }])
   await context.addInitScript(({ payer, transaction }) => {
+    let chain = '0x1'
+    let added = false
+    window.walletNetworkCalls = []
     const provider = {
       async request({ method, params }) {
-        if (method === 'eth_requestAccounts') return [payer]
-        if (method === 'eth_chainId') return '0x14a34'
+        if (['eth_requestAccounts', 'eth_accounts'].includes(method)) return [payer]
+        if (method === 'eth_chainId') return chain
+        if (method === 'wallet_switchEthereumChain') {
+          window.walletNetworkCalls.push([method, params[0].chainId])
+          if (window.rejectSwitch) throw Object.assign(new Error('Rejected'), { code: 4001 })
+          if (!added) throw Object.assign(new Error('Unrecognized chain'), { code: 4902 })
+          chain = params[0].chainId
+          return null
+        }
+        if (method === 'wallet_addEthereumChain') {
+          window.walletNetworkCalls.push([method, params[0].chainId])
+          if (params[0].rpcUrls[0] !== 'https://sepolia.base.org') throw new Error('Wrong RPC')
+          added = true
+          return null
+        }
         if (method === 'eth_sendTransaction') {
           window.requestedTestTransfer = params[0]
           return transaction
@@ -127,6 +143,11 @@ try {
   assert.equal(await picker.getByRole('button', { name: 'Browser wallet' }).count(), 0)
   await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
   await page.getByText(/0\.050000 test USDC/).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.walletNetworkCalls), [
+    ['wallet_switchEthereumChain', '0x14a34'],
+    ['wallet_addEthereumChain', '0x14a34'],
+    ['wallet_switchEthereumChain', '0x14a34'],
+  ])
   await page.getByRole('button', { name: 'Confirm testnet transfer' }).tap()
   await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
   await page.getByText(/Testnet transfer verified/).waitFor()
@@ -144,7 +165,14 @@ try {
   await picker.getByRole('button', { name: 'Browser wallet' }).waitFor()
   await picker.getByRole('button', { name: 'Cancel' }).tap()
   await picker.waitFor({ state: 'hidden' })
-  assert.equal(await page.getByRole('button', { name: 'Connect wallet' }).isEnabled(), true)
+  await page.getByRole('button', { name: 'Connect wallet' }).and(page.locator(':enabled')).waitFor()
+  await page.evaluate(() => { window.rejectSwitch = true })
+  await page.getByRole('button', { name: 'Connect wallet' }).tap()
+  await picker.getByRole('button', { name: 'Browser wallet' }).tap()
+  await page.getByText('Wallet sign-in was cancelled.').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.walletNetworkCalls), [
+    ['wallet_switchEthereumChain', '0x14a34'],
+  ])
   console.log('Passed legacy-wallet fallback and picker cancellation')
   console.log('Passed EIP-6963 wallet selection, delayed announcement deduplication, simulated transfer and order recovery at 390 px')
 } finally {

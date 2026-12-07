@@ -72,12 +72,50 @@ export function chooseWallet() {
   })
 }
 
+const baseSepolia = {
+  chainId: '0x14a34',
+  chainName: 'Base Sepolia',
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: ['https://sepolia.base.org'],
+  blockExplorerUrls: ['https://sepolia.basescan.org'],
+}
+
+function walletErrorCode(error) {
+  return Number(error?.data?.originalError?.code ?? error?.code)
+}
+
+async function ensureWalletChain(provider, expectedChain) {
+  const readChain = async () => Number(await provider.request({ method: 'eth_chainId' }))
+  if (await readChain() === expectedChain) return
+  const manual = 'Switch your wallet to Base Sepolia and try again.'
+  if (expectedChain !== Number(baseSepolia.chainId)) throw new Error(manual)
+  const switchNetwork = () => provider.request({
+    method: 'wallet_switchEthereumChain',
+    params: [{ chainId: baseSepolia.chainId }],
+  })
+  try {
+    try {
+      await switchNetwork()
+    } catch (error) {
+      if (walletErrorCode(error) !== 4902) throw error
+      await provider.request({ method: 'wallet_addEthereumChain', params: [baseSepolia] })
+      if (await readChain() !== expectedChain) await switchNetwork()
+    }
+  } catch (error) {
+    if (walletErrorCode(error) === 4001) {
+      throw Object.assign(new Error('The network request was cancelled.'), { code: 4001 })
+    }
+    throw new Error(manual)
+  }
+  if (await readChain() !== expectedChain) throw new Error(manual)
+}
+
 export async function connectedWallet(provider, expectedChain) {
-  const [address] = await provider.request({ method: 'eth_requestAccounts' })
+  await provider.request({ method: 'eth_requestAccounts' })
+  await ensureWalletChain(provider, expectedChain)
+  const [address] = await provider.request({ method: 'eth_accounts' })
   if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
     throw new Error('Select a wallet account to continue.')
   }
-  const chainId = Number(await provider.request({ method: 'eth_chainId' }))
-  if (chainId !== expectedChain) throw new Error('Switch your wallet to Base Sepolia and try again.')
-  return { address, chainId }
+  return { address, chainId: expectedChain }
 }
