@@ -7,3 +7,7 @@ For SIWE, build and store server-issued EIP-4361 challenges keyed by a high-entr
 Show separate connection, sign-in and payment actions. Signing the authentication message costs no gas. Account and chain changes should invalidate pending client intents. Reload payment context from an authenticated order endpoint after external-wallet navigation.
 
 **Decision Required** — approve a test chain and wallet coverage before selecting production chain configuration.
+
+## Base Sepolia test deployment
+
+Base Sepolia (84532) is approved for the first test environment. Set `WALLET_CHAIN_ID=84532` and the same HTTPS `SITE_URL` on the Go API and reader-api. Migration 086 creates the wallet identity and nonce tables. The H5 supports an injected EIP-1193 wallet for this slice. The server issues and reconstructs the SIWE message, recovers the EOA with secp256k1, checks configured origin and chain, and consumes the nonce in the transaction that creates the Reader session. The browser's short-lived challenge cookie is separate from its long-lived reader session. No chain RPC is required for EOA sign-in. WalletConnect, EIP-1271 wallets, and wallet linking, switching and unlinking remain to be implemented and accepted separately.

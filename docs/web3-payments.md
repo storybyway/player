@@ -11,3 +11,7 @@ Authenticate RPC chain ID and verify canonical receipt, successful execution, ex
 Settle the payment, record audit events and grant entitlement once in the same PostgreSQL transaction. Refund records track requested, approved, executed and verified states. Verify a distinct outgoing transfer and record membership adjustments. Treasury execution stays with an authorized human and independently audited custody.
 
 **Decision Required** — approve chain, issuer, treasury custody, finality policy and operating jurisdictions before enabling settlement. No mainnet transfer is needed for implementation.
+
+## Read-only testnet verification
+
+Base Sepolia with test USDC is approved for development. The read-only verifier targets chain 84532 and the native test USDC contract at `0x036cbd53842c5426634e7929541ec2318f3dcf7e` (six token decimals). Use `go -C apps/api run ./cmd/verify-testnet-payment -tx … -payer … -units … -created … -expires … -confirmations …` with `WALLET_RPC_URL` and `TREASURY_ADDRESS` set in the server-side environment. It checks the chain, transaction receipt, ERC-20 log, participating addresses, amount, block timestamp, depth and the finalized block. The command reports evidence for a supplied quote and sends no transactions. Order linkage, watcher persistence, fallback RPC, and entitlement settlement remain follow-up work.

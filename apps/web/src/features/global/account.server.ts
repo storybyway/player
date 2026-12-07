@@ -6,11 +6,19 @@ import { globalHome } from './paths'
 import { promotionLink } from './promotion.server'
 import { globalPage } from './public.server'
 import { globalSiteOrigin } from './site.server'
+import walletScript from './wallet-client.js?raw'
 
 export const accountPath = globalHome + 'account'
 const cookieName = '__Host-folio_global_reader'
+const walletPath = accountPath + '/wallet/'
+const challengeCookie = '__Host-folio_global_wallet'
+const baseSepolia = '84532'
 const sessionPattern = /^[0-9a-f]{64}$/
 const readerPattern = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+
+export function globalWalletEnabled() {
+  return process.env.WALLET_CHAIN_ID === baseSepolia
+}
 
 function accountPage(body: string, status = 200) {
   const response = globalPage(accountPath, t('account'), body, status, undefined, false)
@@ -24,11 +32,20 @@ function form(email = '', status = 200, message?: string, verify = false) {
 <input id="reader-email" type="email" name="email" maxlength="254" autocomplete="email" value="${escape(email)}" required>`
   const codeField = `<label for="reader-code">${t('code')}</label>
 <input id="reader-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>`
-  return accountPage(`<h2>${t('emailSignIn')}</h2>${message ? `<p role="status">${escape(message)}</p>` : ''}
+  const wallet = globalWalletEnabled() && !verify ? `<section>
+<h2>${t('walletSignIn')}</h2><p>${t('walletNetwork')}</p>
+<button type="button" id="wallet-sign-in" data-chain="${baseSepolia}">${t('walletConnect')}</button>
+<p id="wallet-sign-in-status" role="status"></p>
+<script src="${walletPath}client.js" defer></script></section>` : ''
+  return accountPage(`${wallet}<h2>${t('emailSignIn')}</h2>${message ? `<p role="status">${escape(message)}</p>` : ''}
 <form method="post" action="${accountPath}">${emailField}${verify ? codeField : ''}
 <button name="action" value="${verify ? 'verify' : 'code'}">${verify ? t('verifyCode') : t('sendCode')}</button>
 ${verify ? `<button name="action" value="code" formnovalidate>${t('sendCode')}</button>` : ''}
 </form>`, status)
+}
+
+function secureCookie(name: string, value: string, maxAge: number) {
+  return `${name}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`
 }
 
 function redirect(token: string, maxAge: number) {
@@ -37,7 +54,7 @@ function redirect(token: string, maxAge: number) {
     headers: {
       Location: accountPath,
       'Cache-Control': 'private, no-store',
-      'Set-Cookie': `${cookieName}=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      'Set-Cookie': secureCookie(cookieName, token, maxAge),
     },
   })
 }
@@ -56,8 +73,15 @@ function upstream(action: string, token?: string, payload?: object, reader?: str
   })
 }
 
+function readCookie(request: Request, name: string) {
+  const entries = request.headers.get('cookie')?.split(';') ?? []
+  const entry = entries.find(value => value.trim().startsWith(name + '='))
+  const value = entry?.trim().slice(name.length + 1)
+  return value && sessionPattern.test(value) ? value : undefined
+}
+
 export async function globalAccount(request: Request) {
-  const token = request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-folio_global_reader=([a-f0-9]{64})(?:;|$)/)?.[1]
+  const token = readCookie(request, cookieName)
   if (request.method === 'GET' || request.method === 'HEAD') {
     if (!token) return form()
     try {
@@ -112,5 +136,48 @@ export async function globalAccount(request: Request) {
     return redirect(result.token, 2592000)
   } catch {
     return form('', 503, t('authUnavailable'))
+  }
+}
+
+export async function globalWallet(request: Request, action: string) {
+  const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
+  const reply = (status: number) => new Response(null, { status, headers })
+  if (action === 'client.js' && ['GET', 'HEAD'].includes(request.method)) {
+    headers.set('Content-Type', 'text/javascript; charset=utf-8')
+    return new Response(walletScript, { headers })
+  }
+  if (action !== 'challenge' && action !== 'verify') return reply(404)
+  if (request.method !== 'POST') return reply(405)
+  if (request.headers.get('origin') !== globalSiteOrigin() ||
+      request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply(403)
+  if (readCookie(request, cookieName)) return reply(409)
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(await readBody(request, 2048))
+    if (!payload || Array.isArray(payload) || typeof payload !== 'object') return reply(400)
+  } catch {
+    return reply(400)
+  }
+  const nonce = readCookie(request, challengeCookie)
+  if (action === 'verify' && !nonce) return reply(400)
+  try {
+    const res = await upstream('wallet/' + action, undefined, action === 'challenge'
+      ? { address: payload.address, chainId: payload.chainId }
+      : { nonce, signature: payload.signature })
+    if (res.status === 429) headers.set('Retry-After', '60')
+    if (!res.ok) return reply([400, 429].includes(res.status) ? res.status : 503)
+    const data = await res.json()
+    if (action === 'challenge') {
+      if (typeof data.nonce !== 'string' || !sessionPattern.test(data.nonce) || typeof data.message !== 'string') return reply(503)
+      headers.set('Set-Cookie', secureCookie(challengeCookie, data.nonce, 300))
+      headers.set('Content-Type', 'application/json')
+      return new Response(JSON.stringify({ message: data.message }), { status: 201, headers })
+    }
+    if (typeof data.token !== 'string' || !sessionPattern.test(data.token)) return reply(503)
+    headers.append('Set-Cookie', secureCookie(challengeCookie, '', 0))
+    headers.append('Set-Cookie', secureCookie(cookieName, data.token, 2592000))
+    return reply(204)
+  } catch {
+    return reply(503)
   }
 }

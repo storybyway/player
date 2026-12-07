@@ -50,6 +50,10 @@ func Routes(r *gin.Engine, db *pgxpool.Pool, runtime ...*ExplorationRuntime) {
 	g.POST("/code", s.issue)
 	g.POST("/verify", s.verify)
 	if global {
+		if wallet, ok := walletConfiguration(); ok {
+			g.POST("/wallet/challenge", s.issueWallet(wallet))
+			g.POST("/wallet/verify", s.verifyWallet(wallet))
+		}
 		g.Use(s.authenticate)
 		g.GET("/session", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": c.GetString("reader")}) })
 		g.POST("/logout", s.logout)

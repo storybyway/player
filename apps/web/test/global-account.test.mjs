@@ -63,3 +63,55 @@ test('Global email forms protect session credentials and send only approved requ
   assert.equal(logout.status, 303)
   assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/)
 })
+
+test('Wallet sign-in binds verification to the browser challenge and protects the session token', async t => {
+  t.mock.property(process, 'env', {
+    ...process.env,
+    SITE_URL: 'https://global.example.test',
+    WALLET_CHAIN_ID: '84532',
+  })
+  const vite = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { globalAccount, globalWallet } = await vite.ssrLoadModule('/src/features/global/account.server.ts')
+  const origin = 'https://global.example.test'
+  const account = await globalAccount(new Request(origin + '/en/account'))
+  assert.match(await account.text(), /Connect wallet/)
+  const nonce = 'b'.repeat(64)
+  const token = 'a'.repeat(64)
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body)
+    if (url.pathname.endsWith('/challenge')) {
+      assert.equal(body.chainId, 84532)
+      return Response.json({ nonce, message: 'server-generated SIWE challenge' }, { status: 201 })
+    }
+    assert.equal(body.nonce, nonce)
+    assert.equal(body.signature, 'test-signature')
+    return Response.json({ token })
+  })
+
+  const send = (action, body, headers = {}) => globalWallet(new Request(origin + '/en/account/wallet/' + action, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  }), action)
+  assert.equal((await send('verify', { nonce, signature: 'test-signature' })).status, 400)
+  assert.equal((await send('challenge', {}, { Origin: 'https://foreign.test' })).status, 403)
+  assert.equal(fetchMock.mock.callCount(), 0)
+  const challenge = await send('challenge', { address: '0x' + '1'.repeat(40), chainId: 84532 })
+  assert.equal(challenge.status, 201)
+  assert.match(challenge.headers.get('Set-Cookie'), /__Host-folio_global_wallet=.*HttpOnly; Secure/)
+  assert.deepEqual(await challenge.json(), { message: 'server-generated SIWE challenge' })
+  const verified = await send('verify', { nonce: 'ignored', signature: 'test-signature' }, {
+    Cookie: '__Host-folio_global_wallet=' + nonce,
+  })
+  assert.equal(verified.status, 204)
+  assert.equal(verified.headers.getSetCookie().length, 2)
+  assert.match(verified.headers.getSetCookie()[0], /__Host-folio_global_wallet=; Max-Age=0/)
+  assert.match(verified.headers.getSetCookie()[1], /__Host-folio_global_reader=.*HttpOnly; Secure/)
+  assert.equal(await verified.text(), '')
+})
