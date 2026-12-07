@@ -34,6 +34,10 @@ var (
 	FindWalletReader          = emailQueries["FindWalletReader"]
 	CreateWalletReader        = emailQueries["CreateWalletReader"]
 	BindWalletReader          = emailQueries["BindWalletReader"]
+	WalletEvent               = emailQueries["WalletEvent"]
+	GlobalReaderIdentities    = emailQueries["GlobalReaderIdentities"]
+	UnlinkWalletReader        = emailQueries["UnlinkWalletReader"]
+	RevokeOtherReaderSessions = emailQueries["RevokeOtherReaderSessions"]
 )
 
 //go:embed exploration_runtime.queries

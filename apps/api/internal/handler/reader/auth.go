@@ -21,6 +21,7 @@ import (
 
 	"anime-agent/api/internal/handler/billing"
 	queries "anime-agent/api/internal/repository/queries/reader"
+	"anime-agent/api/internal/service/membership"
 	mailer "anime-agent/api/internal/service/reader"
 )
 
@@ -55,7 +56,27 @@ func Routes(r *gin.Engine, db *pgxpool.Pool, runtime ...*ExplorationRuntime) {
 			g.POST("/wallet/verify", s.verifyWallet(wallet))
 		}
 		g.Use(s.authenticate)
-		g.GET("/session", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": c.GetString("reader")}) })
+		if wallet, ok := walletConfiguration(); ok {
+			g.POST("/wallet/link/challenge", s.issueWallet(wallet))
+			g.POST("/wallet/link/verify", s.verifyWallet(wallet))
+			g.POST("/wallet/unlink", s.unlinkWallet)
+		}
+		g.POST("/email/link", s.verify)
+		g.GET("/session", func(c *gin.Context) {
+			id := c.GetString("reader")
+			summary, err := membership.TestSummary(c.Request.Context(), s.db, id)
+			if err != nil {
+				unavailable(c)
+				return
+			}
+			var hasEmail bool
+			var wallets []string
+			if err := s.db.QueryRow(c.Request.Context(), queries.GlobalReaderIdentities, id).Scan(&hasEmail, &wallets); err != nil {
+				unavailable(c)
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"id": id, "membership": summary, "has_email": hasEmail, "wallets": wallets})
+		})
 		g.POST("/logout", s.logout)
 		return
 	}

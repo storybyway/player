@@ -75,7 +75,7 @@ form label{display:block} form input:not([type=hidden]){display:block;margin:.25
 figure{margin:1.5rem 0} figure svg{width:180px;height:auto;margin-bottom:.25rem}
 ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem}
 li a{display:block;padding:.8rem 1rem;border:1px solid #3b365b;border-radius:.65rem;background:#1b1a31;overflow-wrap:anywhere}
-.source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line}
+.source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line;overflow-wrap:anywhere} li{overflow-wrap:anywhere}
 </style></head>
 <body><header><a href="${globalHome}">${t('brand')}</a>${process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true' && process.env.FOLIO_GLOBAL_READER === 'true' ? `<a href="${globalHome}account">${t('account')}</a>` : ''}</header>
 <main>${parent ? `<nav aria-label="Breadcrumb"><a href="${parent.path}">${escape(parent.title)}</a></nav>` : ''}

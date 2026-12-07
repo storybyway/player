@@ -63,11 +63,11 @@ func TestGlobalReaderEmailCodeAndSession(t *testing.T) {
 		if want != http.StatusOK {
 			return nil
 		}
-		var body map[string]string
+		var body struct{ ID, Token string }
 		if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		return body
+		return map[string]string{"id": body.ID, "token": body.Token}
 	}
 
 	const payload = `{"email":"Test@example.org","code":"123456"}`
@@ -118,11 +118,11 @@ func TestGlobalWalletChallengeAndReader(t *testing.T) {
 		if res.Code != want {
 			t.Fatalf("wallet response %d, want %d: %s", res.Code, want, res.Body)
 		}
-		var out map[string]string
-		if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil {
+		var out struct{ ID, Token, Nonce, Message string }
+		if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil && want != 400 {
 			t.Fatal(err)
 		}
-		return out
+		return map[string]string{"id": out.ID, "token": out.Token, "nonce": out.Nonce, "message": out.Message}
 	}
 	challenge := func(chain int) *httptest.ResponseRecorder {
 		return call("POST", "wallet/challenge", fmt.Sprintf(`{"address":%q,"chainId":%d}`, address, chain), "")
@@ -165,10 +165,50 @@ func TestGlobalWalletChallengeAndReader(t *testing.T) {
 
 	expired := read(challenge(84532), 201)
 	_, err = db.Exec(context.Background(),
-		"UPDATE reader_wallet_challenges SET issued_at=now()-interval '6 minutes',expires_at=now()-interval '1 minute' WHERE nonce=$1",
+		sqltest.ExpireTestWalletChallenge,
 		expired["nonce"])
 	if err != nil {
 		t.Fatal(err)
 	}
 	read(verify(expired["nonce"], sign(expired["message"])), 400)
+
+	manage := func(path, payload, session string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/global-reader/wallet/"+path, strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.Header.Set("X-Reader-ID", owner)
+		res := httptest.NewRecorder()
+		api.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("%s returned %d, want %d: %s", path, res.Code, want, res.Body)
+		}
+		return res
+	}
+	originalWallet := fmt.Sprintf(`{"address":%q}`, address)
+	manage("unlink", originalWallet, token, 409)
+	previousToken := token
+	key, err = secp256k1.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash.Reset()
+	_, _ = hash.Write(key.PubKey().SerializeUncompressed()[1:])
+	secondWallet := "0x" + hex.EncodeToString(hash.Sum(nil)[12:])
+	link := read(manage("link/challenge", fmt.Sprintf(`{"address":%q,"chainId":84532}`, secondWallet), token, 201), 201)
+	proof := sign(link["message"])
+	read(verify(link["nonce"], proof), 400)
+	linkBody := fmt.Sprintf(`{"nonce":%q,"signature":%q}`, link["nonce"], proof)
+	manage("link/verify", linkBody, token, 204)
+	manage("link/verify", linkBody, token, 400)
+	address = secondWallet
+	linked := read(challenge(84532), 201)
+	token = read(verify(linked["nonce"], sign(linked["message"])), 200)["token"]
+	if read(call("GET", "session", "", token), 200)["id"] != owner {
+		t.Fatal("linked wallet did not sign into the original reader")
+	}
+	manage("unlink", originalWallet, token, 204)
+	if response := call("GET", "session", "", previousToken); response.Code != 401 {
+		t.Fatalf("unlink left the previous session active: %d", response.Code)
+	}
 }

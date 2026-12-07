@@ -113,6 +113,18 @@ var (
 	CompanionRolePermissions            = exploration_runtimeQueries["CompanionRolePermissions"]
 )
 
+//go:embed global_payment.queries
+var global_paymentSource string
+
+var global_paymentQueries = resources.Statements(global_paymentSource)
+
+var (
+	ExpireTestWalletChallenge = global_paymentQueries["ExpireTestWalletChallenge"]
+	SeedTestPaymentReader     = global_paymentQueries["SeedTestPaymentReader"]
+	MakeTestPaymentRetryable  = global_paymentQueries["MakeTestPaymentRetryable"]
+	CountTestPaymentEvents    = global_paymentQueries["CountTestPaymentEvents"]
+)
+
 //go:embed growth.queries
 var growthSource string
 

@@ -9,7 +9,7 @@ import { sitemap } from './features/seo/sitemap.server'
 import { siteOrigin } from './site'
 import { globalPublic } from './features/global/public.server'
 import { globalSiteOrigin } from './features/global/site.server'
-import { accountPath, globalAccount, globalWallet, globalWalletEnabled } from './features/global/account.server'
+import { accountPath, globalAccount, globalWallet, globalWalletEnabled, globalTestPayment, globalTestPaymentEnabled, testPaymentPath } from './features/global/account.server'
 import { globalHome, globalSitemap, localizedPath } from './features/global/paths'
 
 const globalOnly = process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true'
@@ -35,6 +35,9 @@ async function dispatch(request: Request): Promise<Response> {
   const walletPrefix = accountPath + '/wallet/'
   if (globalReader && globalWalletEnabled() && pathname.startsWith(walletPrefix))
     return globalWallet(request, pathname.slice(walletPrefix.length))
+  if (globalReader && globalTestPaymentEnabled() &&
+    (pathname === testPaymentPath || pathname.startsWith(testPaymentPath + '/')))
+    return globalTestPayment(request, pathname.slice(testPaymentPath.length))
   if (globalEnabled && (pathname === globalHome.slice(0, -1) || pathname.startsWith(globalHome)))
     return read ? globalPublic(request) : allowed('GET, HEAD')
   if (globalOnly) {

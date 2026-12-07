@@ -40,9 +40,13 @@ func checksumAddress(address string) string {
 	return "0x" + string(value)
 }
 
-func SIWEMessage(origin *url.URL, address, nonce string, chain int64, issued, expires time.Time) string {
-	return fmt.Sprintf("%s wants you to sign in with your Ethereum account:\n%s\n\nSign in to Folio Global.\n\nURI: %s/en/account\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
-		origin.Host, checksumAddress(address), origin.String(), chain, nonce,
+func SIWEMessage(origin *url.URL, address, nonce string, chain int64, issued, expires time.Time, linking bool) string {
+	statement := "Sign in to Folio Global."
+	if linking {
+		statement = "Link this wallet to your signed-in Folio Global reader account."
+	}
+	return fmt.Sprintf("%s wants you to sign in with your Ethereum account:\n%s\n\n%s\n\nURI: %s/en/account\nVersion: 1\nChain ID: %d\nNonce: %s\nIssued At: %s\nExpiration Time: %s",
+		origin.Host, checksumAddress(address), statement, origin.String(), chain, nonce,
 		issued.UTC().Format(time.RFC3339), expires.UTC().Format(time.RFC3339))
 }
 
