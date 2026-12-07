@@ -7,19 +7,50 @@ import { iosAccountRequest } from './features/reader/ios-account.server'
 import { landing } from './features/seo/landing.server'
 import { sitemap } from './features/seo/sitemap.server'
 import { siteOrigin } from './site'
+import { globalPublic } from './features/global/public.server'
+import { globalSiteOrigin } from './features/global/site.server'
+import { accountPath, globalAccount } from './features/global/account.server'
+import { globalHome, globalSitemap, localizedPath } from './features/global/paths'
+
+const globalOnly = process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true'
+const globalReader = process.env.FOLIO_GLOBAL_READER === 'true'
+const globalEnabled = Boolean(process.env.SITE_URL)
+if (globalOnly && !globalEnabled) throw new Error('SITE_URL is required in Global public mode')
+if (globalEnabled) globalSiteOrigin()
+if (globalReader && (!globalOnly || !globalSiteOrigin().startsWith('https://'))) {
+  throw new Error('Global reader authentication requires Global public mode and an HTTPS SITE_URL')
+}
 
 const proxyIP = process.env.READER_API_TRUSTED_PROXY_IP
 if (proxyIP && !isIP(proxyIP)) throw new Error('READER_API_TRUSTED_PROXY_IP must be a single IP address')
 
 async function dispatch(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url)
+  const { pathname, search } = new URL(request.url)
   const read = request.method === 'GET' || request.method === 'HEAD'
   const post = request.method === 'POST'
   const allowed = (methods: string) => new Response(null, { status: 405, headers: { Allow: methods } })
 
+  if (pathname === '/healthz') return read ? new Response('ok\n') : allowed('GET, HEAD')
+  if (globalReader && pathname === accountPath) return globalAccount(request)
+  if (globalEnabled && (pathname === globalHome.slice(0, -1) || pathname.startsWith(globalHome)))
+    return read ? globalPublic(request) : allowed('GET, HEAD')
+  if (globalOnly) {
+    if (pathname === '/robots.txt') return read
+      ? new Response(`User-agent: *\nAllow: /\n\nSitemap: ${globalSiteOrigin() + globalSitemap}\n`, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      })
+      : allowed('GET, HEAD')
+    if (pathname === '/' || pathname === '/sitemap.xml') return read
+      ? new Response(null, { status: 308, headers: { Location: pathname === '/' ? globalHome : globalSitemap } })
+      : allowed('GET, HEAD')
+    const legacy = localizedPath(pathname.replace(/\/$/, ''))
+    if (legacy) return read
+      ? new Response(null, { status: 308, headers: { Location: legacy + search } })
+      : allowed('GET, HEAD')
+    return new Response(null, { status: 404 })
+  }
   if (pathname === '/' || /^\/(?:works|characters|stories)\/?$/.test(pathname) || /^\/(?:work|story|character)\//.test(pathname))
     return read ? landing(new URL(request.url)) : allowed('GET, HEAD')
-  if (pathname === '/healthz') return read ? new Response('ok\n') : allowed('GET, HEAD')
   if (pathname === '/robots.txt')
     return read ? new Response(`User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`) : allowed('GET, HEAD')
   if (pathname === '/sitemap.xml') return read ? sitemap() : allowed('GET, HEAD')

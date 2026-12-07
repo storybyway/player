@@ -1,0 +1,169 @@
+import {
+  discoveryCatalog,
+  getWorld,
+  KnowledgeError,
+  sitemapEntries,
+  worldChapter,
+  worldCharacter,
+  worldScene,
+} from '@anime/shared/knowledge'
+import { defaultLocale, translate as t } from './locale'
+import { globalHome, globalSitemap, localizedPath, localizedWorld } from './paths'
+import { escape } from './markup'
+import { globalSiteOrigin } from './site.server'
+import { promotionContent, promotionEnabled, promotionLink, promotionPath } from './promotion.server'
+
+function links(title: string | undefined, entries: { href: string; title: string }[]) {
+  const items = entries.flatMap(entry => {
+    const path = localizedPath(entry.href)
+    return path ? [`<li><a href="${path}">${escape(entry.title)}</a></li>`] : []
+  })
+  return items.length ? `<section>${title ? `<h2>${escape(title)}</h2>` : ''}<ul>${items.join('')}</ul></section>` : ''
+}
+
+function source(content: string) {
+  return content ? `<p class="source-note">${t('source')}</p><div lang="">${content}</div>` : ''
+}
+
+function paragraph(text: string | null | undefined) {
+  return text ? `<p>${escape(text)}</p>` : ''
+}
+
+export function globalPage(path: string, heading: string, body: string, status = 200, parent?: { path: string; title: string }, index = status === 200) {
+  const title = escape(`${heading} · ${t('brand')}`)
+  const origin = globalSiteOrigin()
+  const canonical = origin + path
+  const crumbs = [
+    { path: globalHome, title: t('brand') },
+    ...(parent ? [parent] : []),
+    { path, title: heading },
+  ]
+  const graph = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': path === globalHome ? 'WebSite' : 'BreadcrumbList',
+    ...(path === globalHome ? { name: t('brand'), url: canonical } : {
+      itemListElement: crumbs.map((item, index) => ({
+        '@type': 'ListItem', position: index + 1, name: item.title, item: origin + item.path,
+      })),
+    }),
+  }).replace(/</g, '\\u003c')
+  const seo = index ? `
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="${defaultLocale}" href="${canonical}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${t('summary')}">
+<meta property="og:url" content="${canonical}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${t('summary')}">
+<script type="application/ld+json">${graph}</script>` : '<meta name="robots" content="noindex">'
+  return new Response(`<!doctype html>
+<html lang="${defaultLocale}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title><meta name="description" content="${t('summary')}">${seo}
+<style>
+:root{color-scheme:dark;font:100%/1.65 system-ui;background:#0e1020;color:#f4f2ff}
+body{margin:0;background:radial-gradient(ellipse at top,#252343,transparent 36rem);min-height:100vh}
+header,main{max-width:58rem;margin:auto;padding:1rem clamp(1rem,5vw,3rem)}
+header{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #34314f} header a{font-weight:700}
+h1{font-size:clamp(2rem,7vw,4rem);line-height:1.08;margin:1.25rem 0;overflow-wrap:anywhere}
+h2{font-size:1.2rem} a{color:#d6c8ff;text-underline-offset:.18em} a:focus-visible{outline:2px solid #fff;outline-offset:.2rem}
+section,aside,form{margin:2rem 0}
+input,select,button{font:inherit;margin-inline:.4rem;padding:.35rem;border-radius:.3rem}
+form label{display:block} form input:not([type=hidden]){display:block;margin:.25rem 0 1rem;max-width:100%} form button{margin-block:.4rem}
+figure{margin:1.5rem 0} figure svg{width:180px;height:auto;margin-bottom:.25rem}
+ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem}
+li a{display:block;padding:.8rem 1rem;border:1px solid #3b365b;border-radius:.65rem;background:#1b1a31;overflow-wrap:anywhere}
+.source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line}
+</style></head>
+<body><header><a href="${globalHome}">${t('brand')}</a>${process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true' && process.env.FOLIO_GLOBAL_READER === 'true' ? `<a href="${globalHome}account">${t('account')}</a>` : ''}</header>
+<main>${parent ? `<nav aria-label="Breadcrumb"><a href="${parent.path}">${escape(parent.title)}</a></nav>` : ''}
+<h1>${escape(heading)}</h1>${body}</main></body></html>`, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Language': defaultLocale,
+      'Cache-Control': index ? 'public, max-age=60' : 'no-store',
+      ...(status === 503 ? { 'Retry-After': '60' } : {}),
+    },
+  })
+}
+
+async function sitemap() {
+  const { items } = await sitemapEntries()
+  const paths = new Set([globalHome])
+  for (const item of items) {
+    const path = localizedPath(item.href)
+    if (path) paths.add(path)
+  }
+  const origin = globalSiteOrigin()
+  const itemsXml = [...paths].map(path => `<url><loc>${origin + path}</loc></url>`).join('\n')
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${itemsXml}\n</urlset>\n`, {
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+  })
+}
+
+export async function globalPublic(request: Request) {
+  const url = new URL(request.url)
+  const requestPath = url.pathname
+  const path = requestPath === globalHome.slice(0, -1) ? globalHome : requestPath
+  try {
+    if (requestPath !== path || (path.endsWith('/') && localizedWorld(path.slice(0, -1)))) {
+      return new Response(null, { status: 308, headers: { Location: (requestPath !== path ? path : path.slice(0, -1)) + url.search } })
+    }
+    if (path === globalSitemap) return await sitemap()
+    if (path === promotionPath && promotionEnabled()) {
+      return globalPage(path, t('app'), await promotionContent(url, globalSiteOrigin()), 200, undefined, false)
+    }
+    if (path === globalHome) {
+      const { items } = await discoveryCatalog()
+      const directory = links(undefined, items)
+      return globalPage(path, t('discover'), `<p>${t('summary')}</p>${directory || `<p>${t('empty')}</p>`}${promotionLink('home')}`)
+    }
+    const entity = localizedWorld(path)
+    if (!entity) return globalPage(path, t('missing'), '', 404)
+    const { work, kind, slug } = entity
+    const parentPath = globalHome + 'anime/' + work
+    if (!kind) {
+      const overview = await getWorld(work)
+      return globalPage(path, overview.work.title,
+        source(paragraph(overview.reader_intro?.premise || overview.work.intro) + paragraph(overview.reader_intro?.setting || overview.world_setting)) +
+        links(t('characters'), overview.characters.map(c => ({ href: c.href, title: c.name }))) +
+        links(t('chapters'), overview.chapters ?? []) + links(t('scenes'), overview.scenes) + promotionLink('work'))
+    }
+    if (kind === 'character') {
+      const detail = await worldCharacter(work, slug)
+      return globalPage(path, detail.character.name,
+        source(paragraph(detail.intro ?? detail.character.role)) + links(t('appearances'), detail.appearances),
+        200, { path: parentPath, title: detail.work.title })
+    }
+    if (kind === 'chapter') {
+      const detail = await worldChapter(work, slug)
+      const passages = detail.reader_passages?.length ? detail.reader_passages : detail.blocks
+      const blocks = passages.map(block => {
+        const ids = block.anchors
+          .filter(anchor => /^passage-[a-z0-9-]+$/.test(anchor))
+          .map(anchor => `<span id="${anchor}"></span>`).join('')
+        return ids + paragraph(block.text)
+      }).join('')
+      return globalPage(path, detail.chapter.title, source(blocks || paragraph(detail.chapter.intro)) + links(t('scenes'), detail.scenes),
+        200, { path: parentPath, title: detail.work.title })
+    }
+    const detail = await worldScene(work, slug)
+    const chapterPath = localizedPath(detail.chapter.href)
+    const anchor = detail.return_to?.href.split('#')[1]
+    const returnPath = chapterPath && anchor && /^passage-[a-z0-9-]+$/.test(anchor)
+      ? chapterPath + '#' + anchor : chapterPath
+    return globalPage(path, detail.scene.title, source(paragraph(detail.scene.text)) +
+      (returnPath ? `<p><a href="${returnPath}">${t('chapter')}</a></p>` : '') +
+      links(t('characters'), detail.scene_cast.map(c => ({ href: c.href, title: c.name }))),
+      200, { path: parentPath, title: detail.work.title })
+  } catch (error) {
+    if (error instanceof KnowledgeError && error.status === 404) return globalPage(path, t('missing'), '', 404)
+    console.error('Global catalog read failed', error)
+    return new Response(t('unavailable') + '\n', {
+      status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60', 'Content-Type': 'text/plain; charset=utf-8' },
+    })
+  }
+}

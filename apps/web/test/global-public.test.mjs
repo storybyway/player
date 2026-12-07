@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+
+test('English public pages reuse published identities and render without a reader session', async t => {
+  const vite = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { globalPublic } = await vite.ssrLoadModule('/src/features/global/public.server.ts')
+  const workPath = '/work/cowboy-bebop'
+  const enPath = '/en/anime/cowboy-bebop'
+  const work = { href: workPath, title: 'Cowboy Bebop', intro: '原文 <script>' }
+  const person = { name: 'Spike Spiegel', href: workPath + '/character/spike' }
+  const chapter = { title: 'Asteroid Blues', href: workPath + '/chapter/asteroid-blues' }
+  const scene = { title: 'The opening scene', href: workPath + '/scene/opening', text: '原シーン' }
+  const catalog = new Map([
+    ['discovery', { items: [work, { title: 'Bad URL', href: 'https://example.test/elsewhere' }] }],
+    ['sitemap-entries', { items: [...[work, work, person, chapter, scene], { href: '/story/other' }] }],
+    ['worlds/cowboy-bebop', { work, characters: [person], chapters: [chapter], scenes: [scene] }],
+    ['worlds/cowboy-bebop/characters/spike', { work, character: person, intro: '人物紹介', appearances: [chapter] }],
+    ['worlds/cowboy-bebop/chapters/asteroid-blues', { work, chapter, blocks: [{ text: '原文段落', anchors: ['passage-opening'] }], scenes: [scene] }],
+    ['worlds/cowboy-bebop/scenes/opening', { work, chapter, scene, scene_cast: [person], return_to: { href: chapter.href + '#passage-opening' } }],
+  ])
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.headers, undefined)
+    const item = catalog.get(url.pathname.replace('/api/v1/knowledge/', ''))
+    return item ? Response.json(item) : new Response(null, { status: 404 })
+  })
+  const request = (path) => globalPublic(new Request('https://untrusted.test' + path))
+
+  const redirect = await request('/en?q=cowboy')
+  assert.equal(redirect.status, 308)
+  assert.equal(redirect.headers.get('Location'), '/en/?q=cowboy')
+
+  const home = await request('/en/')
+  assert.equal(home.headers.get('Content-Language'), 'en')
+  const homeHTML = await home.text()
+  assert.match(homeHTML, /<html lang="en">/)
+  assert.match(homeHTML, /Discover anime worlds/)
+  assert.ok(homeHTML.includes(enPath))
+  assert.doesNotMatch(homeHTML, /Bad URL|untrusted\.test/)
+
+  const detail = await (await request(enPath)).text()
+  assert.match(detail, /English translation is unavailable/)
+  assert.match(detail, /原文 &lt;script&gt;/)
+  assert.match(detail, /application\/ld\+json/)
+  assert.match(detail, /hreflang="en"/)
+  assert.doesNotMatch(detail, /hreflang="(ja|ko|zh)/)
+  assert.ok(detail.includes(enPath + '/character/spike'))
+
+  for (const [path, text] of [
+    [enPath + '/character/spike', '人物紹介'],
+    [enPath + '/chapter/asteroid-blues', '原文段落'],
+    [enPath + '/scene/opening', '原シーン'],
+  ]) {
+    const response = await request(path)
+    assert.equal(response.status, 200)
+    assert.ok((await response.text()).includes(text))
+  }
+
+  assert.match(await (await request(enPath + '/chapter/asteroid-blues')).text(), /id="passage-opening"/)
+  assert.ok((await (await request(enPath + '/scene/opening')).text()).includes('/chapter/asteroid-blues#passage-opening'))
+
+  const sitemap = await request('/en/sitemap.xml')
+  assert.match(sitemap.headers.get('Content-Type'), /application\/xml/)
+  const xml = await sitemap.text()
+  assert.equal(xml.split(enPath + '</loc>').length - 1, 1)
+  assert.ok(xml.includes(enPath + '/scene/opening'))
+  assert.doesNotMatch(xml, /story\/other/)
+
+  const missing = await request('/en/anime/unpublished')
+  assert.equal(missing.status, 404)
+  assert.match(await missing.text(), /noindex/)
+
+  t.mock.method(console, 'error', () => {})
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
+  const unavailable = await request('/en/sitemap.xml')
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.headers.get('Retry-After'), '60')
+})
+
+test('App Promotion exposes configured destinations only for an approved region', async t => {
+  const vite = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  t.mock.property(process, 'env', {
+    ...process.env,
+    APP_PROMOTION_ENABLED: 'true',
+    DOMESTIC_APP_REGIONS: 'JP, HK,invalid',
+    DOMESTIC_APP_IOS_URL: 'https://store.example/app?existing=1',
+    DOMESTIC_APP_ANDROID_URL: 'javascript:alert(1)',
+  })
+  const { globalPublic } = await vite.ssrLoadModule('/src/features/global/public.server.ts')
+  const request = (params) => globalPublic(new Request('https://folio.example/en/app' + params))
+
+  for (const params of ['', '?region=US']) {
+    const html = await (await request(params)).text()
+    assert.match(html, /Download links are unavailable/)
+    assert.doesNotMatch(html, /store\.example|<svg/)
+  }
+
+  const available = await request('?region=JP&from=work')
+  assert.equal(available.headers.get('Cache-Control'), 'no-store')
+  const html = await available.text()
+  assert.match(html, /store\.example\/app\?existing=1&amp;utm_source=folio_global/)
+  assert.match(html, /utm_content=work/)
+  assert.match(html, /<svg/)
+  assert.doesNotMatch(html, /javascript:|Download for Android/)
+
+  process.env.APP_PROMOTION_ENABLED = 'false'
+  assert.equal((await request('?region=JP')).status, 404)
+})

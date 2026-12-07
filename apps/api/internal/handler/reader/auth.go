@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/mail"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -28,19 +29,33 @@ type service struct {
 	runtime *ExplorationRuntime
 }
 
+// GlobalMode isolates the public Global reader API from domestic authentication and payment providers.
+func GlobalMode() bool { return os.Getenv("FOLIO_GLOBAL_READER") == "true" }
+
 func Routes(r *gin.Engine, db *pgxpool.Pool, runtime ...*ExplorationRuntime) {
 	s := service{db: db}
 	if len(runtime) > 0 {
 		s.runtime = runtime[0]
 	}
-	g := r.Group("/api/v1/reader", func(c *gin.Context) {
+	prefix := "/api/v1/reader"
+	global := GlobalMode()
+	if global {
+		prefix = "/api/v1/global-reader"
+	}
+	g := r.Group(prefix, func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		c.Header("X-Robots-Tag", "noindex")
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 512<<10)
 	})
-	g.POST("/analytics", s.analytics)
 	g.POST("/code", s.issue)
 	g.POST("/verify", s.verify)
+	if global {
+		g.Use(s.authenticate)
+		g.GET("/session", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": c.GetString("reader")}) })
+		g.POST("/logout", s.logout)
+		return
+	}
+	g.POST("/analytics", s.analytics)
 	g.GET("/methods", func(c *gin.Context) { c.JSON(200, gin.H{"wechat": wechatEnabled()}) })
 	g.POST("/wechat/start", s.startWechat)
 	g.POST("/wechat/finish", s.finishWechat)
