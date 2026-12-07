@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+
+import { chromium } from 'playwright'
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
+const reader = 'd42fd41a-90b6-46f0-9a2a-e0e0b24f5def'
+const orderID = 'd42fd41a-90b6-46f0-9a2a-e0e0b24f5daa'
+const payer = '0x' + '1'.repeat(40)
+const treasury = '0x' + '2'.repeat(40)
+const transaction = '0x' + '3'.repeat(64)
+const token = 'a'.repeat(64)
+const offer = { id: orderID, token_units: '50000', payer, treasury, chain_id: 84532,
+  token: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
+  created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 300000).toISOString() }
+let created = false
+let submitted = false
+const fixture = createServer(async (req, res) => {
+  const reply = (data) => res.setHeader('Content-Type', 'application/json').end(JSON.stringify(data))
+  const collection = '/api/v1/global-reader/test-payment-orders'
+  const session = '/api/v1/global-reader/session'
+  if (req.url === session && req.headers.authorization === 'Bearer ' + token)
+    return reply({ id: reader, membership: { tier: 'free', credits: '0' } })
+  if (req.url === collection && req.method === 'GET') return reply(created ? [offer] : [])
+  if (req.url === collection && req.method === 'POST') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    assert.equal(JSON.parse(body).payer, payer)
+    assert.equal(req.headers['x-reader-id'], reader)
+    created = true
+    return reply(offer)
+  }
+  if (req.url === collection + '/' + orderID) return reply({
+    ...offer, attempts: submitted ? [{ tx_hash: transaction, status: 'verified' }] : [],
+  })
+  if (req.url === collection + '/' + orderID + '/transactions' && req.method === 'POST') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    assert.equal(JSON.parse(body).tx_hash, transaction)
+    submitted = true
+    res.statusCode = 202
+    return res.end()
+  }
+  res.statusCode = 404
+  return res.end()
+})
+fixture.listen(0, '127.0.0.1')
+await once(fixture, 'listening')
+const portProbe = createServer()
+portProbe.listen(0, '127.0.0.1')
+await once(portProbe, 'listening')
+const port = String(portProbe.address().port)
+await new Promise(resolve => portProbe.close(resolve))
+const listener = 'http://127.0.0.1:' + port
+const origin = 'https://folio.example.test'
+const processServer = spawn(process.execPath, ['apps/web/dist/reader-api/reader-api.js'], {
+  cwd: repoRoot, stdio: ['ignore', 'inherit', 'inherit'],
+  env: { ...process.env, SITE_URL: origin, READER_API_PORT: port,
+    KNOWLEDGE_API_URL: 'http://127.0.0.1:' + fixture.address().port,
+    FOLIO_GLOBAL_PUBLIC_ONLY: 'true', FOLIO_GLOBAL_READER: 'true',
+    WALLET_CHAIN_ID: '84532', GLOBAL_TEST_PAYMENT_ENABLED: 'true' },
+})
+let browser
+try {
+  let ready = false
+  for (let attempts = 0; attempts < 30 && !ready; attempts++) {
+    ready = await fetch(listener + '/healthz').then(r => r.ok).catch(() => false)
+    if (!ready) await delay(100)
+  }
+  assert.equal(ready, true, 'reader API did not start')
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE })
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  await context.addCookies([{ name: '__Host-folio_global_reader', value: token, url: origin, secure: true, httpOnly: true, sameSite: 'Lax' }])
+  await context.addInitScript(({ payer, transaction }) => {
+    window.ethereum = {
+      async request({ method, params }) {
+        if (method === 'eth_requestAccounts') return [payer]
+        if (method === 'eth_chainId') return '0x14a34'
+        if (method === 'eth_sendTransaction') {
+          window.requestedTestTransfer = params[0]
+          return transaction
+        }
+        throw new Error('Unexpected wallet call: ' + method)
+      },
+    }
+  }, { payer, transaction })
+  await context.route(origin + '/**', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const response = await fetch(listener + url.pathname + url.search, {
+      method: request.method(), headers: await request.allHeaders(),
+      body: request.postDataBuffer() || undefined, redirect: 'manual',
+    })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()) })
+  })
+  const page = await context.newPage()
+  await page.goto(origin + '/en/account')
+  await page.getByRole('button', { name: 'Get a test quote' }).tap()
+  await page.getByText(/0\.050000 test USDC/).waitFor()
+  await page.getByRole('button', { name: 'Confirm testnet transfer' }).tap()
+  await page.getByText(/Testnet transfer verified/).waitFor()
+  const transfer = await page.evaluate(() => window.requestedTestTransfer)
+  assert.equal(transfer.from, payer)
+  assert.equal(transfer.to, offer.token)
+  assert.equal(transfer.data, '0xa9059cbb' + treasury.slice(2).padStart(64, '0') + 'c350'.padStart(64, '0'))
+  await page.reload()
+  await page.getByText(/Testnet transfer verified/).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Confirm testnet transfer' }).isVisible(), false)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), true)
+  console.log('Passed mobile quote, injected wallet transfer simulation, receipt status and order recovery at 390 px')
+} finally {
+  await browser?.close()
+  processServer.kill()
+  fixture.close()
+}

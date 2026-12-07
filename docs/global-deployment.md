@@ -23,3 +23,9 @@ Enable email with `FOLIO_GLOBAL_READER=true` in both Go API and reader-api after
 Apply 086 through 089 through the existing migration runner before enabling the Global profile. Enable `GLOBAL_TEST_PAYMENT_ENABLED=true` on the two services, with `WALLET_CHAIN_ID=84532` and an authorized testnet `TREASURY_ADDRESS`. Configure `GLOBAL_TEST_PLUS_USD_MINOR`, `PAYMENT_ORDER_TTL` and `PAYMENT_CONFIRMATIONS` on Go. Set `WALLET_RPC_URL` and optional `WALLET_RPC_FALLBACK_URL` in the protected Go service environment file. Keep the provider URL out of the web process. Set `GLOBAL_TEST_PLUS_CREDITS` only when the pilot should issue Plus test entitlements and credits. Their amounts are captured at quote creation. No pricing or credit amount is supplied by default.
 
 The pilot accepts a transaction hash submitted by the signed-in reader. The account page restores recent orders and accepts manual hash submission after an interrupted wallet return. Watcher leases are stored in PostgreSQL. The watcher validates the direct transfer and inserts test entitlements and credits in the receipt-state transaction if configured. Route the pilot through a rate-limited staging ingress. Fund only an authorized test wallet with test ETH and test USDC. Never reuse the pilot database as a production payment source.
+
+### Local acceptance commands
+
+- `npm run check -w @anime/web` verifies localized public pages, promotion, identity forms and the browser-bound SIWE challenge.
+- `npm run build:reader-api -w @anime/web && node apps/web/test/global-payment-browser.mjs` exercises the mobile checkout with a local catalog fixture and simulated injected wallet. Set `CHROMIUM_EXECUTABLE` when using a system Chromium.
+- `go -C apps/api test ./internal/router ./internal/service/payment` checks the Global profile, identity, RPC evidence and persisted order behavior. Set `KNOWLEDGE_TEST_DATABASE_URL` to a disposable PostgreSQL instance to enable migration-backed integration tests.
