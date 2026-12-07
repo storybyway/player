@@ -1,3 +1,6 @@
+import designTokens from '../post/tokens.css?raw'
+import componentsCss from '../../components/ui.css?raw'
+import accountCss from './account.css?raw'
 import {
   discoveryCatalog,
   getWorld,
@@ -73,6 +76,7 @@ export function globalPage(path: string, heading: string, body: string, status =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${t('summary')}">${seo}
 <style>
+${path === globalHome + 'account' ? designTokens + componentsCss : ''}
 :root{color-scheme:dark;font:100%/1.65 system-ui;background:#0e1020;color:#f4f2ff}
 body{margin:0;background:radial-gradient(ellipse at top,#252343,transparent 36rem);min-height:100vh}
 header,main{max-width:58rem;margin:auto;padding:1rem clamp(1rem,5vw,3rem)}
@@ -87,6 +91,7 @@ ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,
 li a{display:block;padding:.8rem 1rem;border:1px solid #3b365b;border-radius:.65rem;background:#1b1a31;overflow-wrap:anywhere}
 .featured-art,.card-art{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.5rem;background:#252343}.featured-art{max-height:24rem}.card-art{margin-bottom:.65rem}
 .source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line;overflow-wrap:anywhere} li{overflow-wrap:anywhere}
+${path === globalHome + 'account' ? accountCss : ''}
 </style></head>
 <body><header><a href="${globalHome}">${t('brand')}</a>${process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true' && process.env.FOLIO_GLOBAL_READER === 'true' ? `<a href="${globalHome}account">${t('account')}</a>` : ''}</header>
 <main>${parent ? `<nav aria-label="Breadcrumb"><a href="${parent.path}">${escape(parent.title)}</a></nav>` : ''}

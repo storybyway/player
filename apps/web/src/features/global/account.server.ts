@@ -6,6 +6,7 @@ import { globalHome } from './paths'
 import { promotionLink } from './promotion.server'
 import { globalPage } from './public.server'
 import { globalSiteOrigin } from './site.server'
+import walletDiscovery from './wallet-discovery.js?raw'
 import walletScript from './wallet-client.js?raw'
 import paymentScript from './test-payment-client.js?raw'
 
@@ -29,22 +30,34 @@ export function globalTestPaymentEnabled() {
 
 function testPaymentPanel(id: string) {
   if (!globalTestPaymentEnabled()) return ''
-  return `<section id="test-payment" data-reader="${id}"><h2>Testnet checkout</h2>
+  return `<section class="account-card" id="test-payment" data-reader="${id}"><h2>Testnet checkout</h2>
 <p>Use Base Sepolia test USDC for a checkout test. Any membership granted here applies only to this test environment.</p>
-<button type="button" id="test-payment-create">Get a test quote</button>
-<p id="test-payment-quote"></p>
-<button type="button" id="test-payment-confirm" hidden>Confirm testnet transfer</button>
+<button class="ui-btn" type="button" data-variant="primary" data-size="md" id="test-payment-create">Get a test quote</button>
+<dl id="test-payment-quote" class="payment-quote" hidden>
+<div><dt>Amount due</dt><dd data-quote="amount"></dd></div>
+<div><dt>Network</dt><dd>Base Sepolia</dd></div>
+<div><dt>Payer</dt><dd data-quote="payer"></dd></div>
+<div><dt>Recipient</dt><dd data-quote="treasury"></dd></div>
+<div><dt>Quote expires</dt><dd data-quote="expires"></dd></div>
+</dl>
+<div class="checkout-actions">
+<button class="ui-btn" type="button" data-variant="primary" data-size="md" id="test-payment-confirm" hidden>Confirm testnet transfer</button>
+<button class="ui-btn" type="button" id="test-payment-check" hidden>Check payment status</button></div>
+<details id="test-payment-recovery" hidden><summary>Already sent a transfer?</summary>
 <label for="test-payment-hash" hidden>Transaction hash</label>
 <input id="test-payment-hash" hidden maxlength="66">
-<button type="button" id="test-payment-submit" hidden>Submit transaction hash</button>
-<button type="button" id="test-payment-check" hidden>Check payment status</button>
+<button class="ui-btn" type="button" id="test-payment-submit" hidden>Submit transaction hash</button>
+</details>
 <p role="status"></p>
 <div id="test-payment-history" hidden><h3>Recent test orders</h3><ul></ul></div>
-<script src="${testPaymentPath}/client.js" defer></script></section>`
+<script src="${testPaymentPath}/client.js" type="module"></script></section>`
 }
 
 function accountPage(body: string, status = 200) {
-  const response = globalPage(accountPath, t('account'), body, status, undefined, false)
+  const picker = globalWalletEnabled() ? `<dialog id="wallet-picker" aria-labelledby="wallet-picker-title">
+<h2 id="wallet-picker-title">Choose a wallet</h2><p role="status"></p><ul></ul>
+<form method="dialog"><button class="ui-btn" autofocus>Cancel</button></form></dialog>` : ''
+  const response = globalPage(accountPath, t('account'), `<div class="account-layout">${body}</div>${picker}`, status, undefined, false)
   response.headers.set('Cache-Control', 'private, no-store')
   response.headers.set('Referrer-Policy', 'no-referrer')
   return response
@@ -60,27 +73,27 @@ function emailFields(email: string, verify: boolean, reader?: string) {
 <input id="reader-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>`
   return `<form method="post" action="${accountPath}">${emailField}${verify ? codeField : ''}
 ${link ? `<input type="hidden" name="reader" value="${reader}">` : ''}
-<button name="action" value="${verify ? complete : issue}">${verify ? (link ? 'Link email' : t('verifyCode')) : t('sendCode')}</button>
-${verify ? `<button name="action" value="${issue}" formnovalidate>${t('sendCode')}</button>` : ''}</form>`
+<button class="ui-btn" name="action" value="${verify ? complete : issue}">${verify ? (link ? 'Link email' : t('verifyCode')) : t('sendCode')}</button>
+${verify ? `<button class="ui-btn" name="action" value="${issue}" formnovalidate>${t('sendCode')}</button>` : ''}</form>`
 }
 
 function walletPanel(wallets?: unknown, reader?: string) {
   if (!globalWalletEnabled()) return ''
   const walletList = Array.isArray(wallets) ? wallets.flatMap(value =>
     typeof value === 'string' && /^0x[0-9a-f]{40}$/.test(value)
-      ? [`<li><span>${value}</span> <button type="button" data-unlink-wallet="${value}">Unlink</button></li>`] : []) : []
-  return `<section>
+      ? [`<li><span>${value}</span> <button class="ui-btn" type="button" data-unlink-wallet="${value}">Unlink</button></li>`] : []) : []
+  return `<section class="account-card">
 <h2>${reader ? 'Wallets' : t('walletSignIn')}</h2>
 ${walletList.length ? `<ul>${walletList.join('')}</ul>` : ''}
 <p>${reader ? 'Link another wallet on Base Sepolia to this account.' : t('walletNetwork')}</p>
-<button type="button" id="wallet-sign-in" data-chain="${baseSepolia}"${reader ? ` data-reader="${reader}"` : ''}>${reader ? 'Link a wallet' : t('walletConnect')}</button>
+<button class="ui-btn" type="button" data-variant="primary" data-size="md" id="wallet-sign-in" data-chain="${baseSepolia}"${reader ? ` data-reader="${reader}"` : ''}>${reader ? 'Link a wallet' : t('walletConnect')}</button>
 <p id="wallet-sign-in-status" role="status"></p>
-<script src="${walletPath}client.js" defer></script></section>`
+<script src="${walletPath}client.js" type="module"></script></section>`
 }
 
 function form(email = '', status = 200, message?: string, verify = false, reader?: string) {
-  return accountPage(`${!reader && !verify ? walletPanel() : ''}<h2>${reader ? 'Link email' : t('emailSignIn')}</h2>
-${message ? `<p role="status">${escape(message)}</p>` : ''}${emailFields(email, verify, reader)}`, status)
+  return accountPage(`${!reader && !verify ? walletPanel() : ''}<section class="account-card"><h2>${reader ? 'Link email' : t('emailSignIn')}</h2>
+${message ? `<p role="status">${escape(message)}</p>` : ''}${emailFields(email, verify, reader)}</section>`, status)
 }
 
 function secureCookie(name: string, value: string, maxAge: number) {
@@ -135,11 +148,13 @@ export async function globalAccount(request: Request) {
       const end = typeof membership?.ends_at === 'string' ? new Date(membership.ends_at) : undefined
       const renews = end && Number.isFinite(end.getTime())
         ? `<p>Access through ${new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(end)} UTC</p>` : ''
-      return accountPage(`<p>${t('signedIn')}</p><section><h2>Membership</h2><p>${tier}</p>
-<p>Credit balance: ${creditUnits}</p>${renews}</section>${walletPanel(wallets, id)}
-${hasEmail === false ? `<section><h2>Add a recovery email</h2>${emailFields('', false, id)}</section>` : ''}
+      return accountPage(`<section class="account-card"><h2>Membership</h2><dl class="payment-quote">
+<div><dt>Current plan</dt><dd>${tier}</dd></div>
+<div><dt>Credit balance</dt><dd>${creditUnits}</dd></div>
+</dl>${renews}</section>${walletPanel(wallets, id)}
+${hasEmail === false ? `<section class="account-card"><h2>Add a recovery email</h2>${emailFields('', false, id)}</section>` : ''}
 <form method="post" action="${accountPath}"><input type="hidden" name="reader" value="${id}">
-<button name="action" value="logout">${t('signOut')}</button></form>${testPaymentPanel(id)}${promotionLink('account')}`)
+<button class="ui-btn" name="action" value="logout">${t('signOut')}</button></form>${testPaymentPanel(id)}${promotionLink('account')}`)
     } catch {
       return form('', 503, t('authUnavailable'))
     }
@@ -196,9 +211,9 @@ ${hasEmail === false ? `<section><h2>Add a recovery email</h2>${emailFields('', 
 export async function globalWallet(request: Request, action: string) {
   const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' })
   const reply = (status: number) => new Response(null, { status, headers })
-  if (action === 'client.js' && ['GET', 'HEAD'].includes(request.method)) {
+  if (['client.js', 'discovery.js'].includes(action) && ['GET', 'HEAD'].includes(request.method)) {
     headers.set('Content-Type', 'text/javascript; charset=utf-8')
-    return new Response(walletScript, { headers })
+    return new Response(action === 'discovery.js' ? walletDiscovery : walletScript, { headers })
   }
   const link = action === 'link/challenge' || action === 'link/verify'
   const unlink = action === 'unlink'

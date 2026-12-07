@@ -76,7 +76,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await context.addCookies([{ name: '__Host-folio_global_reader', value: token, url: origin, secure: true, httpOnly: true, sameSite: 'Lax' }])
   await context.addInitScript(({ payer, transaction }) => {
-    window.ethereum = {
+    const provider = {
       async request({ method, params }) {
         if (method === 'eth_requestAccounts') return [payer]
         if (method === 'eth_chainId') return '0x14a34'
@@ -87,6 +87,25 @@ try {
         throw new Error('Unexpected wallet call: ' + method)
       },
     }
+    if (new URL(location.href).searchParams.has('legacy')) {
+      window.ethereum = provider
+      return
+    }
+    window.ethereum = {
+      request() { throw new Error('The unselected legacy provider must not be called') },
+    }
+    window.addEventListener('eip6963:requestProvider', () => {
+      function announce(name, uuid, injected) {
+        window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {
+          detail: { info: { name, uuid, rdns: 'test.wallet', icon: '' }, provider: injected },
+        }))
+      }
+      announce('Other Wallet', 'caa553f8-6368-4595-9f80-85ca929f1ed5', window.ethereum)
+      setTimeout(() => {
+        announce('Preferred Wallet', '75e50bf6-0bd4-4341-9ac5-9d5406a1fdcf', provider)
+        announce('Preferred Wallet', '75e50bf6-0bd4-4341-9ac5-9d5406a1fdcf', provider)
+      }, 450)
+    })
   }, { payer, transaction })
   await context.route(origin + '/**', async route => {
     const request = route.request()
@@ -101,8 +120,15 @@ try {
   const page = await context.newPage()
   await page.goto(origin + '/en/account')
   await page.getByRole('button', { name: 'Get a test quote' }).tap()
+  const picker = page.getByRole('dialog', { name: 'Choose a wallet' })
+  await picker.getByRole('button', { name: 'Preferred Wallet' }).waitFor()
+  assert.equal(await picker.getByRole('button', { name: 'Preferred Wallet' }).count(), 1)
+  assert.equal(await picker.getByRole('button', { name: 'Other Wallet' }).count(), 1)
+  assert.equal(await picker.getByRole('button', { name: 'Browser wallet' }).count(), 0)
+  await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
   await page.getByText(/0\.050000 test USDC/).waitFor()
   await page.getByRole('button', { name: 'Confirm testnet transfer' }).tap()
+  await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
   await page.getByText(/Testnet transfer verified/).waitFor()
   const transfer = await page.evaluate(() => window.requestedTestTransfer)
   assert.equal(transfer.from, payer)
@@ -112,7 +138,15 @@ try {
   await page.getByText(/Testnet transfer verified/).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Confirm testnet transfer' }).isVisible(), false)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), true)
-  console.log('Passed mobile quote, injected wallet transfer simulation, receipt status and order recovery at 390 px')
+  await context.clearCookies()
+  await page.goto(origin + '/en/account?legacy')
+  await page.getByRole('button', { name: 'Connect wallet' }).tap()
+  await picker.getByRole('button', { name: 'Browser wallet' }).waitFor()
+  await picker.getByRole('button', { name: 'Cancel' }).tap()
+  await picker.waitFor({ state: 'hidden' })
+  assert.equal(await page.getByRole('button', { name: 'Connect wallet' }).isEnabled(), true)
+  console.log('Passed legacy-wallet fallback and picker cancellation')
+  console.log('Passed EIP-6963 wallet selection, delayed announcement deduplication, simulated transfer and order recovery at 390 px')
 } finally {
   await browser?.close()
   processServer.kill()

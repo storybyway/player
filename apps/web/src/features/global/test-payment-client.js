@@ -1,3 +1,5 @@
+import { chooseWallet, connectedWallet } from '../wallet/discovery.js'
+
 const panel = document.querySelector('#test-payment')
 const status = panel.querySelector('[role="status"]')
 const createButton = panel.querySelector('#test-payment-create')
@@ -41,25 +43,18 @@ async function request(path, body) {
   if (response.status !== 202) return response.json()
 }
 
-async function payer() {
-  const provider = window.ethereum
-  if (!provider?.request) throw new Error('Open this page inside an EVM wallet browser.')
-  const [address] = await provider.request({ method: 'eth_requestAccounts' })
-  if (!address || Number(await provider.request({ method: 'eth_chainId' })) !== 84532) {
-    throw new Error('Connect a wallet on Base Sepolia and try again.')
-  }
-  return address.toLowerCase()
-}
-
 function display(data) {
   order = data
   const units = data.token_units.padStart(7, '0')
   const amount = units.slice(0, -6) + '.' + units.slice(-6)
   const expires = new Date(data.expires_at)
-  quote.textContent = 'Plus monthly test order · ' + amount + ' test USDC · Base Sepolia\n' +
-    'Payer: ' + data.payer + '\nTreasury: ' + data.treasury + '\nExpires: ' + expires.toLocaleString()
+  quote.hidden = false
+  for (const [field, value] of Object.entries({
+    amount: amount + ' test USDC', payer: data.payer, treasury: data.treasury, expires: expires.toLocaleString(),
+  })) quote.querySelector('[data-quote="' + field + '"]').textContent = value
   const attempts = data.attempts || []
   payButton.hidden = attempts.length > 0 || !!saved.hash || expires.getTime() <= Date.now()
+  panel.querySelector('#test-payment-recovery').hidden = false
   submitButton.hidden = getButton.hidden = hashInput.hidden = false
   panel.querySelector('label[for="test-payment-hash"]').hidden = false
   if (attempts.some(attempt => attempt.status === 'verified')) {
@@ -101,6 +96,7 @@ async function history() {
   for (const item of orders) {
     const element = document.createElement('li')
     const button = document.createElement('button')
+    button.className = 'ui-btn'
     button.type = 'button'
     button.textContent = 'Plus test order · ' + new Date(item.created_at).toLocaleString()
     button.addEventListener('click', () => run(button, async () => {
@@ -123,10 +119,12 @@ createButton.addEventListener('click', () => run(createButton, async () => {
     display(await request('/' + order.id))
     return
   }
-  const address = await payer()
+  const provider = await chooseWallet()
+  if (!provider) return
+  const { address } = await connectedWallet(provider, 84532)
   const requestID = !saved.orderID && saved.requestID ? saved.requestID : crypto.randomUUID()
   remember({ requestID, orderID: '', hash: '' })
-  const next = await request('', { payer: address, request_id: requestID })
+  const next = await request('', { payer: address.toLowerCase(), request_id: requestID })
   remember({ orderID: next.id })
   hashInput.value = ''
   status.textContent = 'Review the quote before confirming in your wallet. Your wallet may charge testnet gas.'
@@ -138,13 +136,16 @@ payButton.addEventListener('click', () => run(payButton, async () => {
   if (saved.hash || !order || Date.now() >= new Date(order.expires_at).getTime()) {
     throw new Error('This quote is no longer available for another transfer.')
   }
-  const from = await payer()
+  const provider = await chooseWallet()
+  if (!provider) return
+  const { address } = await connectedWallet(provider, 84532)
+  const from = address.toLowerCase()
   if (from !== order.payer || order.chain_id !== 84532 || order.token !== '0x036cbd53842c5426634e7929541ec2318f3dcf7e') {
     throw new Error('Reconnect the wallet and network shown in the quote.')
   }
   const amount = BigInt(order.token_units).toString(16).padStart(64, '0')
   const data = '0xa9059cbb' + order.treasury.slice(2).padStart(64, '0') + amount
-  const hash = await window.ethereum.request({
+  const hash = await provider.request({
     method: 'eth_sendTransaction',
     params: [{ from, to: order.token, data }],
   })

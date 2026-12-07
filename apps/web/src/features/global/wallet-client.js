@@ -1,3 +1,5 @@
+import { chooseWallet, connectedWallet } from './discovery.js'
+
 const connect = document.querySelector('#wallet-sign-in')
 const reader = connect?.dataset.reader
 const feedback = document.querySelector('#wallet-sign-in-status')
@@ -18,21 +20,12 @@ async function walletRequest(action, body) {
 }
 
 connect?.addEventListener('click', async () => {
-  const provider = window.ethereum
-  if (!provider?.request) {
-    feedback.textContent = 'Open this page in an EVM wallet browser or use email sign-in.'
-    return
-  }
   connect.disabled = true
   try {
+    const provider = await chooseWallet()
+    if (!provider) return
     feedback.textContent = 'Connect your wallet to continue.'
-    const [address] = await provider.request({ method: 'eth_requestAccounts' })
-    if (!address) throw new Error('Select a wallet account to continue.')
-    const hexChain = await provider.request({ method: 'eth_chainId' })
-    const chainId = Number(hexChain)
-    if (chainId !== Number(connect.dataset.chain)) {
-      throw new Error('Switch your wallet to Base Sepolia and try again.')
-    }
+    const { address, chainId } = await connectedWallet(provider, Number(connect.dataset.chain))
     const { message } = await walletRequest(reader ? 'link/challenge' : 'challenge', { address, chainId })
     feedback.textContent = 'Sign the message in your wallet. Signing does not cost gas.'
     const bytes = new TextEncoder().encode(message)

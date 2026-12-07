@@ -58,7 +58,7 @@ test('Global email forms protect session credentials and send only approved requ
 
   const cookie = '__Host-folio_global_reader=' + token
   const session = await globalAccount(new Request(url, { headers: { Cookie: cookie } }))
-  assert.match(await session.text(), /You’re signed in/)
+  assert.match(await session.text(), /<h2>Membership<\/h2>/)
   const logout = await post({ action: 'logout', reader: id }, { Cookie: cookie })
   assert.equal(logout.status, 303)
   assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/)
