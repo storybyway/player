@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
 test('English public pages reuse published identities and render without a reader session', async t => {
+  t.mock.property(process, 'env', { ...process.env, GLOBAL_IMAGE_ORIGIN: 'https://images.global.example.test' })
   const vite = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
     configFile: false,
@@ -14,7 +15,8 @@ test('English public pages reuse published identities and render without a reade
   const { globalPublic } = await vite.ssrLoadModule('/src/features/global/public.server.ts')
   const workPath = '/work/cowboy-bebop'
   const enPath = '/en/anime/cowboy-bebop'
-  const work = { href: workPath, title: 'Cowboy Bebop', intro: '原文 <script>' }
+  const imagePath = '/i/' + '8'.repeat(64)
+  const work = { href: workPath, title: 'Cowboy Bebop', intro: '原文 <script>', hero_asset_key: imagePath }
   const person = { name: 'Spike Spiegel', href: workPath + '/character/spike' }
   const chapter = { title: 'Asteroid Blues', href: workPath + '/chapter/asteroid-blues' }
   const scene = { title: 'The opening scene', href: workPath + '/scene/opening', text: '原シーン' }
@@ -43,6 +45,7 @@ test('English public pages reuse published identities and render without a reade
   assert.match(homeHTML, /<html lang="en">/)
   assert.match(homeHTML, /Discover anime worlds/)
   assert.ok(homeHTML.includes(enPath))
+  assert.ok(homeHTML.includes('https://images.global.example.test' + imagePath))
   assert.doesNotMatch(homeHTML, /Bad URL|untrusted\.test/)
 
   const detail = await (await request(enPath)).text()

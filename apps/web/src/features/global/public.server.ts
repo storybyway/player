@@ -10,13 +10,23 @@ import {
 import { defaultLocale, translate as t } from './locale'
 import { globalHome, globalSitemap, localizedPath, localizedWorld } from './paths'
 import { escape } from './markup'
-import { globalSiteOrigin } from './site.server'
+import { imageUrl } from '../../lib/images'
+import { globalImageOrigin, globalSiteOrigin } from './site.server'
 import { promotionContent, promotionEnabled, promotionLink, promotionPath } from './promotion.server'
 
-function links(title: string | undefined, entries: { href: string; title: string }[]) {
+function image(reference?: string | null, featured = false) {
+  const origin = globalImageOrigin()
+  const published = origin && imageUrl(reference)
+  if (!published) return ''
+  const url = new URL(published)
+  const src = escape(origin + url.pathname + url.search)
+  return `<img class="${featured ? 'featured-art' : 'card-art'}" src="${src}" alt="" ${featured ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer">`
+}
+
+function links(title: string | undefined, entries: { href: string; title: string; image?: string | null }[]) {
   const items = entries.flatMap(entry => {
     const path = localizedPath(entry.href)
-    return path ? [`<li><a href="${path}">${escape(entry.title)}</a></li>`] : []
+    return path ? [`<li><a href="${path}">${image(entry.image)}${escape(entry.title)}</a></li>`] : []
   })
   return items.length ? `<section>${title ? `<h2>${escape(title)}</h2>` : ''}<ul>${items.join('')}</ul></section>` : ''
 }
@@ -75,6 +85,7 @@ form label{display:block} form input:not([type=hidden]){display:block;margin:.25
 figure{margin:1.5rem 0} figure svg{width:180px;height:auto;margin-bottom:.25rem}
 ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem}
 li a{display:block;padding:.8rem 1rem;border:1px solid #3b365b;border-radius:.65rem;background:#1b1a31;overflow-wrap:anywhere}
+.featured-art,.card-art{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.5rem;background:#252343}.featured-art{max-height:24rem}.card-art{margin-bottom:.65rem}
 .source-note{color:#bcb8d5} main p{max-width:68ch;white-space:pre-line;overflow-wrap:anywhere} li{overflow-wrap:anywhere}
 </style></head>
 <body><header><a href="${globalHome}">${t('brand')}</a>${process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true' && process.env.FOLIO_GLOBAL_READER === 'true' ? `<a href="${globalHome}account">${t('account')}</a>` : ''}</header>
@@ -118,7 +129,7 @@ export async function globalPublic(request: Request) {
     }
     if (path === globalHome) {
       const { items } = await discoveryCatalog()
-      const directory = links(undefined, items)
+      const directory = links(undefined, items.map(item => ({ ...item, image: item.hero_asset_key })))
       return globalPage(path, t('discover'), `<p>${t('summary')}</p>${directory || `<p>${t('empty')}</p>`}${promotionLink('home')}`)
     }
     const entity = localizedWorld(path)
@@ -128,14 +139,15 @@ export async function globalPublic(request: Request) {
     if (!kind) {
       const overview = await getWorld(work)
       return globalPage(path, overview.work.title,
+        image(overview.work.hero_asset_key, true) +
         source(paragraph(overview.reader_intro?.premise || overview.work.intro) + paragraph(overview.reader_intro?.setting || overview.world_setting)) +
-        links(t('characters'), overview.characters.map(c => ({ href: c.href, title: c.name }))) +
+        links(t('characters'), overview.characters.map(c => ({ href: c.href, title: c.name, image: c.portrait }))) +
         links(t('chapters'), overview.chapters ?? []) + links(t('scenes'), overview.scenes) + promotionLink('work'))
     }
     if (kind === 'character') {
       const detail = await worldCharacter(work, slug)
       return globalPage(path, detail.character.name,
-        source(paragraph(detail.intro ?? detail.character.role)) + links(t('appearances'), detail.appearances),
+        image(detail.character.portrait, true) + source(paragraph(detail.intro ?? detail.character.role)) + links(t('appearances'), detail.appearances),
         200, { path: parentPath, title: detail.work.title })
     }
     if (kind === 'chapter') {
@@ -155,9 +167,9 @@ export async function globalPublic(request: Request) {
     const anchor = detail.return_to?.href.split('#')[1]
     const returnPath = chapterPath && anchor && /^passage-[a-z0-9-]+$/.test(anchor)
       ? chapterPath + '#' + anchor : chapterPath
-    return globalPage(path, detail.scene.title, source(paragraph(detail.scene.text)) +
+    return globalPage(path, detail.scene.title, image(detail.scene.image, true) + source(paragraph(detail.scene.text)) +
       (returnPath ? `<p><a href="${returnPath}">${t('chapter')}</a></p>` : '') +
-      links(t('characters'), detail.scene_cast.map(c => ({ href: c.href, title: c.name }))),
+      links(t('characters'), detail.scene_cast.map(c => ({ href: c.href, title: c.name, image: c.portrait }))),
       200, { path: parentPath, title: detail.work.title })
   } catch (error) {
     if (error instanceof KnowledgeError && error.status === 404) return globalPage(path, t('missing'), '', 404)

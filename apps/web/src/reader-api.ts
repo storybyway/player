@@ -8,7 +8,7 @@ import { landing } from './features/seo/landing.server'
 import { sitemap } from './features/seo/sitemap.server'
 import { siteOrigin } from './site'
 import { globalPublic } from './features/global/public.server'
-import { globalSiteOrigin } from './features/global/site.server'
+import { globalImageOrigin, globalSiteOrigin } from './features/global/site.server'
 import { accountPath, globalAccount, globalWallet, globalWalletEnabled, globalTestPayment, globalTestPaymentEnabled, testPaymentPath } from './features/global/account.server'
 import { globalHome, globalSitemap, localizedPath } from './features/global/paths'
 
@@ -16,7 +16,10 @@ const globalOnly = process.env.FOLIO_GLOBAL_PUBLIC_ONLY === 'true'
 const globalReader = process.env.FOLIO_GLOBAL_READER === 'true'
 const globalEnabled = Boolean(process.env.SITE_URL)
 if (globalOnly && !globalEnabled) throw new Error('SITE_URL is required in Global public mode')
-if (globalEnabled) globalSiteOrigin()
+if (globalEnabled) {
+  globalSiteOrigin()
+  globalImageOrigin()
+}
 if (globalReader && (!globalOnly || !globalSiteOrigin().startsWith('https://'))) {
   throw new Error('Global reader authentication requires Global public mode and an HTTPS SITE_URL')
 }
