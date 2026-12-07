@@ -56,6 +56,9 @@ func GlobalPaymentRoutes(r *gin.Engine, db *pgxpool.Pool, sandbox *payment.Sandb
 		}
 		c.Data(200, "application/json", orders)
 	})
+	g.GET("/offer", func(c *gin.Context) {
+		c.JSON(http.StatusOK, sandbox.Offer())
+	})
 	g.GET("/:id", func(c *gin.Context) {
 		order, err := sandbox.Order(c.Request.Context(), c.GetString("reader"), c.Param("id"))
 		if err != nil {

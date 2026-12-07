@@ -19,12 +19,14 @@ const offer = { id: orderID, token_units: '50000', payer, treasury, chain_id: 84
   created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 300000).toISOString() }
 let created = false
 let submitted = false
+let receiptChecks = 0
 const fixture = createServer(async (req, res) => {
   const reply = (data) => res.setHeader('Content-Type', 'application/json').end(JSON.stringify(data))
   const collection = '/api/v1/global-reader/test-payment-orders'
   const session = '/api/v1/global-reader/session'
   if (req.url === session && req.headers.authorization === 'Bearer ' + token)
     return reply({ id: reader, membership: { tier: 'free', credits: '0' } })
+  if (req.url === collection + '/offer') return reply({ token_units: offer.token_units, credits: '1' })
   if (req.url === collection && req.method === 'GET') return reply(created ? [offer] : [])
   if (req.url === collection && req.method === 'POST') {
     let body = ''
@@ -35,7 +37,7 @@ const fixture = createServer(async (req, res) => {
     return reply(offer)
   }
   if (req.url === collection + '/' + orderID) return reply({
-    ...offer, attempts: submitted ? [{ tx_hash: transaction, status: 'verified' }] : [],
+    ...offer, attempts: submitted ? [{ tx_hash: transaction, status: ++receiptChecks === 1 ? 'pending' : 'verified' }] : [],
   })
   if (req.url === collection + '/' + orderID + '/transactions' && req.method === 'POST') {
     let body = ''
@@ -135,14 +137,17 @@ try {
   })
   const page = await context.newPage()
   await page.goto(origin + '/en/account')
-  await page.getByRole('button', { name: 'Get a test quote' }).tap()
+  await page.getByRole('link', { name: 'Upgrade to Plus' }).tap()
+  assert.equal(new URL(page.url()).hash, '#test-payment')
+  await page.getByText('0.05 test USDC · 1 test credit included').waitFor()
+  await page.getByRole('button', { name: 'Continue to payment' }).tap()
   const picker = page.getByRole('dialog', { name: 'Choose a wallet' })
   await picker.getByRole('button', { name: 'Preferred Wallet' }).waitFor()
   assert.equal(await picker.getByRole('button', { name: 'Preferred Wallet' }).count(), 1)
   assert.equal(await picker.getByRole('button', { name: 'Other Wallet' }).count(), 1)
   assert.equal(await picker.getByRole('button', { name: 'Browser wallet' }).count(), 0)
   await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
-  await page.getByText(/0\.050000 test USDC/).waitFor()
+  await page.locator('[data-quote="amount"]').getByText('0.05 test USDC', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.walletNetworkCalls), [
     ['wallet_switchEthereumChain', '0x14a34'],
     ['wallet_addEthereumChain', '0x14a34'],
@@ -150,7 +155,9 @@ try {
   ])
   await page.getByRole('button', { name: 'Confirm testnet transfer' }).tap()
   await picker.getByRole('button', { name: 'Preferred Wallet' }).tap()
+  await page.getByText('Waiting for the transaction receipt.').waitFor()
   await page.getByText(/Testnet transfer verified/).waitFor()
+  await page.getByRole('link', { name: 'View membership' }).waitFor()
   const transfer = await page.evaluate(() => window.requestedTestTransfer)
   assert.equal(transfer.from, payer)
   assert.equal(transfer.to, offer.token)

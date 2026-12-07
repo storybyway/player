@@ -1,7 +1,10 @@
 import { chooseWallet, connectedWallet } from '../wallet/discovery.js'
 
 const panel = document.querySelector('#test-payment')
-const status = panel.querySelector('[role="status"]')
+const status = panel.querySelector('#test-payment-status')
+const offerStatus = panel.querySelector('#test-payment-offer')
+const membershipLink = panel.querySelector('#test-payment-membership')
+const activeAttempts = new Set(['pending', 'confirming', 'reorganized'])
 const createButton = panel.querySelector('#test-payment-create')
 const payButton = panel.querySelector('#test-payment-confirm')
 const submitButton = panel.querySelector('#test-payment-submit')
@@ -11,6 +14,8 @@ const hashInput = panel.querySelector('#test-payment-hash')
 const prefix = '/en/account/test-payment-orders'
 const storageKey = 'folio:test-payment:' + panel.dataset.reader
 let order
+let refreshTimer
+let refreshes = 0
 let saved
 try {
   saved = JSON.parse(localStorage.getItem(storageKey)) ?? {}
@@ -43,22 +48,43 @@ async function request(path, body) {
   if (response.status !== 202) return response.json()
 }
 
+function testUSDC(units) {
+  const value = units.padStart(7, '0')
+  return value.slice(0, -6) + '.' + value.slice(-6).replace(/0+$/, '').padEnd(2, '0') + ' test USDC'
+}
+
+function scheduleStatusCheck(orderID) {
+  refreshTimer = setTimeout(async () => {
+    try {
+      const updated = await request('/' + orderID)
+      if (order?.id === orderID && refreshes < 30) {
+        refreshes++
+        display(updated)
+      }
+    } catch {
+      if (order?.id === orderID) status.textContent = 'Could not refresh. Use Check payment status to try again.'
+    }
+  }, 10_000)
+}
+
 function display(data) {
+  clearTimeout(refreshTimer)
+  if (order?.id !== data.id) refreshes = 0
   order = data
-  const units = data.token_units.padStart(7, '0')
-  const amount = units.slice(0, -6) + '.' + units.slice(-6)
   const expires = new Date(data.expires_at)
   quote.hidden = false
   for (const [field, value] of Object.entries({
-    amount: amount + ' test USDC', payer: data.payer, treasury: data.treasury, expires: expires.toLocaleString(),
+    amount: testUSDC(data.token_units), payer: data.payer, treasury: data.treasury, expires: expires.toLocaleString(),
   })) quote.querySelector('[data-quote="' + field + '"]').textContent = value
   const attempts = data.attempts || []
   payButton.hidden = attempts.length > 0 || !!saved.hash || expires.getTime() <= Date.now()
   panel.querySelector('#test-payment-recovery').hidden = false
   submitButton.hidden = getButton.hidden = hashInput.hidden = false
   panel.querySelector('label[for="test-payment-hash"]').hidden = false
-  if (attempts.some(attempt => attempt.status === 'verified')) {
-    status.textContent = 'Testnet transfer verified. Reload your account to see any test membership and credit grant.'
+  const verified = attempts.some(attempt => attempt.status === 'verified')
+  membershipLink.hidden = !verified
+  if (verified) {
+    status.textContent = 'Testnet transfer verified.'
   } else if (attempts.length) {
     const labels = {
       pending: 'Waiting for the transaction receipt.',
@@ -72,6 +98,7 @@ function display(data) {
       review: 'This transfer needs reconciliation.',
     }
     status.textContent = attempts.map(attempt => labels[attempt.status] || 'Receipt check pending.').join(' ')
+    if (refreshes < 30 && attempts.some(attempt => activeAttempts.has(attempt.status))) scheduleStatusCheck(data.id)
   }
 }
 
@@ -136,9 +163,13 @@ payButton.addEventListener('click', () => run(payButton, async () => {
   if (saved.hash || !order || Date.now() >= new Date(order.expires_at).getTime()) {
     throw new Error('This quote is no longer available for another transfer.')
   }
+  const activeOrderID = order.id
   const provider = await chooseWallet()
   if (!provider) return
   const { address } = await connectedWallet(provider, 84532)
+  if (order.id !== activeOrderID || Date.now() >= new Date(order.expires_at).getTime()) {
+    throw new Error('The quote changed or expired. Review it again before sending.')
+  }
   const from = address.toLowerCase()
   if (from !== order.payer || order.chain_id !== 84532 || order.token !== '0x036cbd53842c5426634e7929541ec2318f3dcf7e') {
     throw new Error('Reconnect the wallet and network shown in the quote.')
@@ -160,6 +191,7 @@ async function submit() {
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Enter a valid transaction hash.')
   remember({ hash })
   await request('/' + order.id + '/transactions', { tx_hash: hash })
+  refreshes = 0
   display(await request('/' + order.id))
 }
 
@@ -172,4 +204,12 @@ if (saved.orderID) {
 
 void history().catch(() => {
   if (!status.textContent) status.textContent = 'Recent test orders are temporarily unavailable.'
+})
+
+void request('/offer').then(offer => {
+  offerStatus.textContent = testUSDC(offer.token_units) + (offer.credits ? ' · ' +
+    new Intl.NumberFormat('en').format(BigInt(offer.credits)) + (offer.credits === '1' ? ' test credit included' : ' test credits included') : '')
+  createButton.disabled = false
+}).catch(() => {
+  offerStatus.textContent = 'The price is temporarily unavailable. Refresh this page to try again.'
 })

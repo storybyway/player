@@ -30,9 +30,11 @@ export function globalTestPaymentEnabled() {
 
 function testPaymentPanel(id: string) {
   if (!globalTestPaymentEnabled()) return ''
-  return `<section class="account-card" id="test-payment" data-reader="${id}"><h2>Testnet checkout</h2>
-<p>Use Base Sepolia test USDC for a checkout test. Any membership granted here applies only to this test environment.</p>
-<button class="ui-btn" type="button" data-variant="primary" data-size="md" id="test-payment-create">Get a test quote</button>
+  return `<section class="account-card" id="test-payment" data-reader="${id}" tabindex="-1" aria-labelledby="test-payment-title">
+<h2 id="test-payment-title">Buy Plus on Base Sepolia</h2>
+<p>One month of Plus in this test environment. Pay with test USDC from a linked wallet.</p>
+<p id="test-payment-offer" role="status">Loading price…</p>
+<button class="ui-btn" type="button" data-variant="primary" data-size="md" id="test-payment-create" disabled>Continue to payment</button>
 <dl id="test-payment-quote" class="payment-quote" hidden>
 <div><dt>Amount due</dt><dd data-quote="amount"></dd></div>
 <div><dt>Network</dt><dd>Base Sepolia</dd></div>
@@ -48,7 +50,8 @@ function testPaymentPanel(id: string) {
 <input id="test-payment-hash" hidden maxlength="66">
 <button class="ui-btn" type="button" id="test-payment-submit" hidden>Submit transaction hash</button>
 </details>
-<p role="status"></p>
+<p id="test-payment-status" role="status"></p>
+<a href="${accountPath}" class="ui-btn" data-variant="secondary" data-size="md" id="test-payment-membership" hidden>View membership</a>
 <div id="test-payment-history" hidden><h3>Recent test orders</h3><ul></ul></div>
 <script src="${testPaymentPath}/client.js" type="module"></script></section>`
 }
@@ -151,10 +154,11 @@ export async function globalAccount(request: Request) {
       return accountPage(`<section class="account-card"><h2>Membership</h2><dl class="payment-quote">
 <div><dt>Current plan</dt><dd>${tier}</dd></div>
 <div><dt>Credit balance</dt><dd>${creditUnits}</dd></div>
-</dl>${renews}</section>${walletPanel(wallets, id)}
+</dl>${renews}${globalTestPaymentEnabled() ? `<a class="ui-btn" data-variant="primary" data-size="md" href="#test-payment">${tier === 'Free' ? 'Upgrade to Plus' : 'Extend Plus'}</a>` : ''}
+</section>${walletPanel(wallets, id)}${testPaymentPanel(id)}
 ${hasEmail === false ? `<section class="account-card"><h2>Add a recovery email</h2>${emailFields('', false, id)}</section>` : ''}
 <form method="post" action="${accountPath}"><input type="hidden" name="reader" value="${id}">
-<button class="ui-btn" name="action" value="logout">${t('signOut')}</button></form>${testPaymentPanel(id)}${promotionLink('account')}`)
+<button class="ui-btn" name="action" value="logout">${t('signOut')}</button></form>${promotionLink('account')}`)
     } catch {
       return form('', 503, t('authUnavailable'))
     }
@@ -280,7 +284,7 @@ export async function globalTestPayment(request: Request, path: string) {
   const method = request.method === 'HEAD' ? 'GET' : request.method
   const id = path.split('/')[1]
   const allowed = post ? path === '' || (readerPattern.test(id) && path === '/' + id + '/transactions')
-    : method === 'GET' && (path === '' || (readerPattern.test(id) && path === '/' + id))
+    : method === 'GET' && (path === '' || path === '/offer' || (readerPattern.test(id) && path === '/' + id))
   if (!allowed) return reply(404)
   const reader = request.headers.get('x-reader-id') ?? ''
   if (post && (request.headers.get('origin') !== globalSiteOrigin() ||

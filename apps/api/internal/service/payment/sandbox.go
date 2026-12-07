@@ -62,6 +62,19 @@ func NewSandbox(db *pgxpool.Pool) (*Sandbox, error) {
 		treasury: treasury, minor: minor, confirmations: confirmations, ttl: ttl, credits: credits}, nil
 }
 
+type TestOffer struct {
+	TokenUnits string `json:"token_units"`
+	Credits    string `json:"credits,omitempty"`
+}
+
+func (s *Sandbox) Offer() TestOffer {
+	offer := TestOffer{TokenUnits: new(big.Int).Mul(big.NewInt(s.minor), big.NewInt(10_000)).String()}
+	if s.credits != nil {
+		offer.Credits = strconv.FormatInt(*s.credits, 10)
+	}
+	return offer
+}
+
 type Order struct {
 	ID            string          `json:"id"`
 	Offer         string          `json:"offer"`
@@ -92,7 +105,7 @@ func (s *Sandbox) Create(ctx context.Context, reader, request, payer string) (or
 	if !orderID.MatchString(request) || !addressPattern.MatchString(payer) || payer == s.treasury {
 		return Order{}, ErrInvalid
 	}
-	units := new(big.Int).Mul(big.NewInt(s.minor), big.NewInt(10_000)).String()
+	units := s.Offer().TokenUnits
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// A reader's request keys and a payer's possible transfer windows are
 		// serialized independently, in that order, across service replicas.

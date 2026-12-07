@@ -29,3 +29,5 @@ The pilot accepts a transaction hash submitted by the signed-in reader. The acco
 - `npm run check -w @anime/web` verifies localized public pages, promotion, identity forms and the browser-bound SIWE challenge.
 - `npm run build:reader-api -w @anime/web && node apps/web/test/global-payment-browser.mjs` exercises the mobile checkout with a local catalog fixture and simulated injected wallet. Set `CHROMIUM_EXECUTABLE` when using a system Chromium.
 - `go -C apps/api test ./internal/router ./internal/service/payment` checks the Global profile, identity, RPC evidence and persisted order behavior. Set `KNOWLEDGE_TEST_DATABASE_URL` to a disposable PostgreSQL instance to enable migration-backed integration tests.
+
+In the account page, **Upgrade to Plus** opens the pilot checkout. The shown offer comes from the authenticated test payment API. After choosing a payer wallet, the reader sees the actual order quote and confirms the transfer in the wallet. The checkout checks pending receipt status automatically and offers manual status refresh and hash recovery.
